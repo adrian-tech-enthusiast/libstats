@@ -271,8 +271,9 @@ static int check_chi_square_empty(void) {
 
 // Check the invalid-input cases: each must give NAN, never the perfect
 // fit's 0, so a caller's bug cannot read as a valid result: a NULL
-// array with bins to read, a negative count, and a non-finite count, in
-// either array.
+// array with bins to read, a negative count, a non-finite count, in
+// either array, and an empty bin that must not hide an invalid count, in
+// either order.
 //
 // Outputs:
 //   One PASS or FAIL line per case.
@@ -325,6 +326,25 @@ static int check_chi_square_invalid(void) {
   } else {
     printf("FAIL: the non-finite counts (expected NAN, got %.20g and %.20g)\n",
       infinite_result, nan_result);
+    failures++;
+  }
+
+  // The empty bin must not hide an invalid count, in either order: the
+  // statistic gives NAN, not INFINITY, wherever the invalid count is.
+  static const double empty_bin_first_observed[] = {1.0, -1.0};
+  static const double empty_bin_first_expected[] = {0.0, 1.0};
+  static const double empty_bin_last_observed[] = {-1.0, 1.0};
+  static const double empty_bin_last_expected[] = {1.0, 0.0};
+
+  double empty_bin_first_result =
+    stats_chi_square(empty_bin_first_observed, empty_bin_first_expected, 2);
+  double empty_bin_last_result =
+    stats_chi_square(empty_bin_last_observed, empty_bin_last_expected, 2);
+  if (isnan(empty_bin_first_result) && isnan(empty_bin_last_result)) {
+    printf("PASS: the empty bin hides no invalid count, in either order\n");
+  } else {
+    printf("FAIL: the empty bin hiding an invalid count (expected NAN, got %.20g and %.20g)\n",
+      empty_bin_first_result, empty_bin_last_result);
     failures++;
   }
 
