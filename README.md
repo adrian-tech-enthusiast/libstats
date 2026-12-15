@@ -1,12 +1,14 @@
 ## LibStats: A Small C Library of Exact Statistics Helpers.
 
-`LibStats` provides two exact statistics helpers for C programs. `stats_combinations` computes the binomial coefficient C(n, k), the number of k-combinations of n items, exactly, or refuses with 0 when k > n or when the result does not fit in `size_t`, so a count is never a wrapped integer. `stats_chi_square` computes Pearson's chi-square statistic, the sum of (O − E)² / E over the bins, and gives `NAN` for invalid input, so bad input can never read as a perfect fit's 0.
+`LibStats` provides four exact statistics helpers for C programs. `stats_combinations` computes the binomial coefficient C(n, k), the number of k-combinations of n items, exactly, or refuses with 0 when k > n or when the result does not fit in `size_t`, so a count is never a wrapped integer. `stats_chi_square` computes Pearson's chi-square statistic, the sum of (O − E)² / E over the bins, and gives `NAN` for invalid input, so bad input can never read as a perfect fit's 0. `stats_holm_adjust` gives the Holm-adjusted p-value of each test in a family of tests, in the input's order, the step-down form of Holm's (1979) procedure capped at 1, and refuses a p-value that is not a probability. `stats_wilson_interval` gives the Wilson score interval of a binomial proportion at 95% confidence, both ends clamped to [0, 1].
 
 ### Key Features
 
 - **Exact binomial coefficients**: C(n, k) is built step by step with C(m, i) = C(m − 1, i − 1) · m / i, each step reduced by the gcd and its product checked before it is formed, so the result is exact or refused with 0.
 - **A chi-square statistic that cannot mistake bad input for a perfect fit**: a NULL array with bins to read, or a negative or non-finite count, gives `NAN`, never 0.
-- **No allocation, no state**: both functions are pure computations, safe in hot loops.
+- **Holm's procedure for a family of tests**: each test's adjusted p-value is the step-down's largest term over the p-values at or below its own, capped at 1, so equal p-values keep equal adjustments and the input's order is kept.
+- **An interval that cannot leave [0, 1]**: the Wilson score interval's ends are clamped to [0, 1], so they are never below 0 or above 1 at any count.
+- **No allocation, no state**: all four functions are pure computations, safe in hot loops.
 
 ### Prerequisites
 
@@ -123,6 +125,22 @@ Returns Pearson's chi-square statistic over the bins, the sum of (O − E)² / E
 `count == 0` gives 0, the empty sum, whatever the arrays. A NULL array with bins to read, or a negative or non-finite
 observed or expected count, gives `NAN`, never the perfect fit's 0. A bin with an expected count of 0 contributes 0 when
 its observed count is 0, and gives `INFINITY` when its observed count is above 0.
+
+#### int stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count)
+
+Returns Holm's (1979) adjusted p-values of a family of tests, in the input's order. Each test's adjusted p-value is the
+largest of (count − k) · w over the p-values w at or below its own, k the number of p-values strictly below w, capped at
+1 — the step-down form with ties, so equal p-values get equal adjusted ones.
+
+`count == 0` gives success and writes nothing, whatever the arrays. A p-value outside [0, 1] or NaN, a NULL array with
+tests to read, and a NULL output are refused: one error line to stderr and 1.
+
+#### int stats_wilson_interval(size_t successes, size_t trials, double *ci_low_out, double *ci_high_out)
+
+Returns the Wilson score interval of a binomial proportion at 95% confidence: with z the standard normal's 0.975
+quantile, `1.959963984540054`, the interval is center ± half-width, both ends clamped to [0, 1].
+
+0 trials, more successes than trials and a NULL output are refused: one error line to stderr and 1.
 
 ### License
 
