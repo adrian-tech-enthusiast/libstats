@@ -61,8 +61,10 @@ size_t stats_combinations(size_t n, size_t k);
  *
  * Invalid input gives NAN, never the perfect fit's 0: a NULL array with
  * bins to read, or a negative or non-finite observed or expected count.
- * A caller that passed a NULL would otherwise read the perfect fit's 0
- * as a valid result.
+ * Every bin is checked, wherever the invalid count is, and NAN wins over
+ * INFINITY: an empty bin cannot hide later invalid input. A caller that
+ * passed a NULL would otherwise read the perfect fit's 0 as a valid
+ * result.
  *
  * @param const double *observed
  *   The observed counts, one per bin, each finite and not below 0; NULL

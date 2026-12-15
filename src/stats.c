@@ -93,28 +93,38 @@ double stats_chi_square(const double *observed, const double *expected,
     return NAN;
   }
 
+  // The two findings of the pass: an invalid bin, a negative or
+  // non-finite count, and an infinite bin, an expected count of 0 with
+  // an observed one above 0.
+  int invalid_bin = 0;
+  int infinite_bin = 0;
+
   // The running statistic.
   double statistic = 0.0;
 
-  // One term per bin, summed in index order.
+  // One pass over the bins: every bin is checked, wherever the invalid
+  // count is, so an empty bin cannot hide later invalid input. A flagged
+  // bin goes on uncounted, and the findings decide the result after the
+  // loop.
   for (size_t i = 0; i < count; i++) {
     // The bin's counts.
     double observed_count = observed[i];
     double expected_count = expected[i];
 
     // A count below 0 is not a count, and a non-finite count is not a
-    // number the statistic can use: invalid input gives NAN.
+    // number the statistic can use: flag the bin as invalid and go on.
     if ((!isfinite(observed_count)) || (observed_count < 0.0) ||
       (!isfinite(expected_count)) || (expected_count < 0.0)) {
-      return NAN;
+      invalid_bin = 1;
+      continue;
     }
 
-    // A bin with no expected count: an observed count of 0 contributes
-    // nothing, an observed count above 0 is the formula's own limit, and
-    // every later term would keep it, so the statistic is INFINITY.
+    // A bin with no expected count: an observed count above 0 is the
+    // formula's own limit, so flag the bin as infinite and go on; an
+    // observed count of 0 contributes nothing, an empty category.
     if (expected_count == 0.0) {
       if (observed_count > 0.0) {
-        return INFINITY;
+        infinite_bin = 1;
       }
       continue;
     }
@@ -126,6 +136,17 @@ double stats_chi_square(const double *observed, const double *expected,
 
     // The sum so far.
     statistic = statistic + term;
+  }
+
+  // An invalid bin wins wherever it is: NAN, never the perfect fit's 0,
+  // and never an infinite bin's INFINITY.
+  if (invalid_bin != 0) {
+    return NAN;
+  }
+
+  // An infinite bin: the statistic is INFINITY, the formula's own limit.
+  if (infinite_bin != 0) {
+    return INFINITY;
   }
 
   return statistic;
