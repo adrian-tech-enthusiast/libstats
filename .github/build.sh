@@ -39,9 +39,10 @@ source "$SCRIPT_DIR/helper.sh";
 BASE_NAME='libstats';   # Base name for the project.
 PROJECT_PATH=$(pwd);   # Root path of the project.
 
-# Dependencies for tests and library (add as needed).
-TEST_DEPENDENCIES='';
-LIBRARY_DEPENDENCIES='';
+# Dependencies for tests and library (add as needed). The stats functions
+# call sqrt, which lives in libm.
+TEST_DEPENDENCIES='-lm';
+LIBRARY_DEPENDENCIES='-lm';
 
 # Search paths for library and test code.
 LIBRARY_CODE_SEARCH_PATHS="$PROJECT_PATH/include $PROJECT_PATH/src";

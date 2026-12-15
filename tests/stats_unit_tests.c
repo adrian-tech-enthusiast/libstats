@@ -4,10 +4,14 @@
  *
  * They check the combinatorics against the known answers — the standard
  * counts, the small values of Pascal's triangle and the edge values —
- * the overflow boundary, the Pascal identity and the symmetry; and the
+ * the overflow boundary, the Pascal identity and the symmetry; the
  * chi-square statistic against the hand-computed exact answers, the
  * perfect fit, the empty case, the invalid input and the
- * expectation-zero cases.
+ * expectation-zero cases; Holm's procedure against the hand-computed
+ * adjusted p-values, the ties, the cap at 1 and the kept order, its
+ * refusals and the empty case; and the Wilson interval against the ends
+ * computed at 50-digit precision, the edges' exactly-0 and exactly-1
+ * ends, and the refusals.
  */
 
 #include <math.h>
@@ -99,6 +103,162 @@ static const struct chi_square_answer chi_square_answers[] = {
 // The counts of the table above.
 static const size_t chi_square_answer_count =
   sizeof(chi_square_answers) / sizeof(chi_square_answers[0]);
+
+// The known answers of Holm's procedure, hand-computed from Holm 1979's
+// sorted step-down, p~(i) = max over j ≤ i of (m − j + 1) · p(j), capped
+// at 1. Every p-value is dyadic — a power-of-two fraction — and the
+// multipliers are the small test counts, so every term and the largest
+// are exact in binary, and the test compares exactly. The rows carry
+// the ties, the cap at 1 and the kept order: in the reversed row the
+// smallest p-value sits last, so the output's order is the input's, not
+// the sorted one.
+static const double one_test_p_values[] = {0.25};
+static const double one_test_adjusted[] = {0.25};
+
+static const double two_tests_p_values[] = {0.0625, 0.5};
+static const double two_tests_adjusted[] = {0.125, 0.5};
+
+static const double meeting_point_p_values[] = {0.125, 0.25};
+static const double meeting_point_adjusted[] = {0.25, 0.25};
+
+static const double three_step_p_values[] = {0.125, 0.25, 0.375};
+static const double three_step_adjusted[] = {0.375, 0.5, 0.5};
+
+static const double equal_p_values[] = {0.25, 0.25, 0.25};
+static const double equal_adjusted[] = {0.75, 0.75, 0.75};
+
+static const double tie_among_p_values[] = {0.5, 0.25, 0.25};
+static const double tie_adjusted[] = {0.75, 0.75, 0.75};
+
+static const double capped_p_values[] = {0.5, 0.5, 0.5};
+static const double capped_adjusted[] = {1.0, 1.0, 1.0};
+
+static const double ordered_p_values[] = {0.015625, 0.03125, 0.0625};
+static const double ordered_adjusted[] = {0.046875, 0.0625, 0.0625};
+
+static const double reversed_p_values[] = {0.0625, 0.03125, 0.015625};
+static const double reversed_adjusted[] = {0.0625, 0.0625, 0.046875};
+
+static const double six_tests_p_values[] =
+  {0.03125, 0.5, 0.125, 0.0625, 0.25, 0.375};
+static const double six_tests_adjusted[] =
+  {0.1875, 0.75, 0.5, 0.3125, 0.75, 0.75};
+
+static const double zero_p_values[] = {0.0, 0.5};
+static const double zero_adjusted[] = {0.0, 0.5};
+
+// A known-answer row: the tests' p-values, their number, the expected
+// adjusted p-values and the case's name.
+struct holm_answer {
+  const double *p_values;
+  size_t count;
+  const double *expected_adjusted;
+  const char *case_name;
+};
+
+// The Holm known answers: the hand-computed adjusted p-values of each
+// row of p-values above.
+static const struct holm_answer holm_answers[] = {
+  { one_test_p_values, 1, one_test_adjusted, "a single test" },
+  { two_tests_p_values, 2, two_tests_adjusted,
+    "two tests, the smallest first" },
+  { meeting_point_p_values, 2, meeting_point_adjusted,
+    "two tests, the adjustments meeting" },
+  { three_step_p_values, 3, three_step_adjusted,
+    "three tests, the running max over them" },
+  { equal_p_values, 3, equal_adjusted, "three equal p-values" },
+  { tie_among_p_values, 3, tie_adjusted, "a tie among them" },
+  { capped_p_values, 3, capped_adjusted, "the cap at 1" },
+  { ordered_p_values, 3, ordered_adjusted, "an already-ordered family" },
+  { reversed_p_values, 3, reversed_adjusted, "the same family reversed" },
+  { six_tests_p_values, 6, six_tests_adjusted, "six tests" },
+  { zero_p_values, 2, zero_adjusted, "a p-value of 0" },
+};
+
+// The counts of the table above.
+static const size_t holm_answer_count =
+  sizeof(holm_answers) / sizeof(holm_answers[0]);
+
+// A refusal case of Holm's procedure: one p-value the procedure must
+// refuse, and the case's name.
+struct holm_refusal_case {
+  double p_value;
+  const char *case_name;
+};
+
+// The refusals: a p-value outside [0, 1], which is not a probability,
+// or NaN, which fails every comparison, so the closed-interval check
+// refuses it too. Each must return 1.
+static const struct holm_refusal_case holm_refusal_cases[] = {
+  { -0.125, "a p-value below 0" },
+  { 1.125, "a p-value above 1" },
+  { NAN, "a p-value that is NaN" },
+  { INFINITY, "an infinite p-value" },
+};
+
+// The counts of the table above.
+static const size_t holm_refusal_case_count =
+  sizeof(holm_refusal_cases) / sizeof(holm_refusal_cases[0]);
+
+// The largest row of the Holm table above: six tests. The tests'
+// adjusted-p-value arrays hold at most this many p-values.
+#define HOLM_TEST_COUNT_LIMIT 6
+
+// The known answers of the Wilson interval: the formula's ends at fixed
+// counts, computed at 50-digit decimal precision with z = 1.959963984540054,
+// the standard normal's 0.975 quantile, and rounded here to 17
+// significant digits, the most a double carries. The ends pass through
+// sqrt, so the tests compare within the relative tolerance below, never
+// exactly.
+struct wilson_answer {
+  size_t successes;
+  size_t trials;
+  double expected_low;
+  double expected_high;
+  const char *case_name;
+};
+
+// The Wilson known answers: the interval's ends at fixed counts, from
+// the middle of the range to near its edge.
+static const struct wilson_answer wilson_answers[] = {
+  { 50, 100, 0.40383153036599562, 0.59616846963400438,
+    "half the trials" },
+  { 10, 100, 0.055229137060675088, 0.17436566150491345,
+    "one tenth of the trials" },
+  { 1, 10, 0.017876213095072906, 0.40415002679523848,
+    "one success in ten trials" },
+  { 999, 1000, 0.99435744140204207, 0.99982345362937397,
+    "near all the trials" },
+};
+
+// The counts of the table above.
+static const size_t wilson_answer_count =
+  sizeof(wilson_answers) / sizeof(wilson_answers[0]);
+
+// The Wilson edge answers: the edges of the proportion's range, no
+// successes and all of them, at the smallest trials and at 100. At the
+// edges the formula's own ends are 0 and 1 up to rounding; the ends
+// compare within the absolute tolerance below.
+static const struct wilson_answer wilson_edge_answers[] = {
+  { 0, 1, 0.0, 0.79345068562276255, "no success in the smallest family" },
+  { 1, 1, 0.20654931437723742, 1.0, "the single success" },
+  { 0, 100, 0.0, 0.036993498206985678, "no success in 100 trials" },
+  { 100, 100, 0.96300650179301428, 1.0, "all the trials" },
+};
+
+// The counts of the table above.
+static const size_t wilson_edge_answer_count =
+  sizeof(wilson_edge_answers) / sizeof(wilson_edge_answers[0]);
+
+// The comparison tolerance of the Wilson interval's known answers: the
+// ends pass through sqrt, which may differ in the last bit across
+// computers, so they compare within a relative 1e-12.
+#define WILSON_RELATIVE_TOLERANCE 1e-12
+
+// The comparison tolerance of the Wilson edge endpoints: the edges'
+// known answers are exactly 0 and 1, which have no relative scale, so
+// they compare within an absolute 1e-12.
+#define WILSON_ABSOLUTE_TOLERANCE 1e-12
 
 // Check the known answers: each C(n, k) must match its expected count
 // exactly.
@@ -375,6 +535,359 @@ static int check_chi_square_zero_expected(void) {
   return 1;
 }
 
+// Check the Holm known answers: each row's adjusted p-values must match
+// their hand-computed values exactly — every value is dyadic and its
+// products exact in binary.
+//
+// Outputs:
+//   One PASS or FAIL line per row.
+//
+// Return value:
+//   0 when every row passed, otherwise 1.
+static int check_holm_known_answers(void) {
+  int failures = 0;
+  for (size_t i = 0; i < holm_answer_count; i++) {
+    double adjusted[HOLM_TEST_COUNT_LIMIT];
+    int status = stats_holm_adjust(holm_answers[i].p_values, adjusted,
+      holm_answers[i].count);
+    if (status != 0) {
+      printf("FAIL: %s (stats_holm_adjust returned %d)\n",
+        holm_answers[i].case_name, status);
+      failures++;
+      continue;
+    }
+
+    int row_failures = 0;
+    for (size_t j = 0; j < holm_answers[i].count; j++) {
+      if (adjusted[j] != holm_answers[i].expected_adjusted[j]) {
+        printf("FAIL: %s, p-value %zu (expected %.17g, got %.17g)\n",
+          holm_answers[i].case_name, j,
+          holm_answers[i].expected_adjusted[j], adjusted[j]);
+        row_failures++;
+      }
+    }
+    if (row_failures == 0) {
+      printf("PASS: %s\n", holm_answers[i].case_name);
+    } else {
+      failures += row_failures;
+    }
+  }
+  return failures;
+}
+
+// Check the Holm refusals: a p-value outside [0, 1] or NaN, a NULL array
+// with a test to adjust, and a NULL output with a test to adjust. Each
+// must return 1.
+//
+// Outputs:
+//   One PASS or FAIL line per case.
+//
+// Return value:
+//   0 when every case was refused, otherwise 1.
+static int check_holm_refusals(void) {
+  int failures = 0;
+  int status = 0;
+  double adjusted[HOLM_TEST_COUNT_LIMIT];
+
+  // The p-values that are not p-values.
+  for (size_t i = 0; i < holm_refusal_case_count; i++) {
+    double p_value = holm_refusal_cases[i].p_value;
+    status = stats_holm_adjust(&p_value, adjusted, 1);
+    if (status == 1) {
+      printf("PASS: %s\n", holm_refusal_cases[i].case_name);
+    } else {
+      printf("FAIL: %s (expected refusal, got %d)\n",
+        holm_refusal_cases[i].case_name, status);
+      failures++;
+    }
+  }
+
+  // A NULL array with a test to adjust.
+  static const double one_p_value[] = {0.25};
+  status = stats_holm_adjust(NULL, adjusted, 1);
+  if (status == 1) {
+    printf("PASS: a NULL array with a test to adjust\n");
+  } else {
+    printf("FAIL: a NULL array with a test to adjust (expected refusal, got %d)\n",
+      status);
+    failures++;
+  }
+
+  // A NULL output with a test to adjust.
+  status = stats_holm_adjust(one_p_value, NULL, 1);
+  if (status == 1) {
+    printf("PASS: a NULL output with a test to adjust\n");
+  } else {
+    printf("FAIL: a NULL output with a test to adjust (expected refusal, got %d)\n",
+      status);
+    failures++;
+  }
+
+  return failures;
+}
+
+// Check the empty case: count 0 gives nothing to do, with success, also
+// with NULL arrays — there are no tests to adjust and nothing to write.
+//
+// Outputs:
+//   One PASS or FAIL line per case.
+//
+// Return value:
+//   0 when every case passed, otherwise 1.
+static int check_holm_empty(void) {
+  int failures = 0;
+
+  int status = stats_holm_adjust(NULL, NULL, 0);
+  if (status == 0) {
+    printf("PASS: the empty adjustment with NULL arrays\n");
+  } else {
+    printf("FAIL: the empty adjustment with NULL arrays (expected success, got %d)\n",
+      status);
+    failures++;
+  }
+
+  static const double one_p_value[] = {0.25};
+  double adjusted[HOLM_TEST_COUNT_LIMIT];
+  status = stats_holm_adjust(one_p_value, adjusted, 0);
+  if (status == 0) {
+    printf("PASS: the empty adjustment with arrays\n");
+  } else {
+    printf("FAIL: the empty adjustment with arrays (expected success, got %d)\n",
+      status);
+    failures++;
+  }
+
+  return failures;
+}
+
+// Check one Wilson endpoint against its known answer within a relative
+// 1e-12: the value passes through sqrt, which may differ in the last
+// bit across computers. The known answer is never 0.
+//
+// Parameters:
+//   const char *case_name
+//     The case's name, printed on the PASS or FAIL line.
+//   const char *endpoint_name
+//     The endpoint's name, "lower end" or "upper end".
+//   double value
+//     The computed endpoint.
+//   double expected
+//     The known answer, never 0.
+//
+// Return value:
+//   0 when the check passed, otherwise 1.
+static int check_wilson_endpoint_relative(const char *case_name,
+  const char *endpoint_name, double value, double expected) {
+  double difference = value - expected;
+  double tolerance = WILSON_RELATIVE_TOLERANCE * fabs(expected);
+  if (fabs(difference) <= tolerance) {
+    printf("PASS: %s, the %s\n", case_name, endpoint_name);
+    return 0;
+  }
+  printf("FAIL: %s, the %s (expected %.17g within a relative %g, got %.17g)\n",
+    case_name, endpoint_name, expected, WILSON_RELATIVE_TOLERANCE, value);
+  return 1;
+}
+
+// Check one Wilson endpoint against its known answer within an absolute
+// 1e-12: the edge cases' known answers are exactly 0 and 1, which have
+// no relative scale.
+//
+// Parameters:
+//   const char *case_name
+//     The case's name, printed on the PASS or FAIL line.
+//   const char *endpoint_name
+//     The endpoint's name, "lower end" or "upper end".
+//   double value
+//     The computed endpoint.
+//   double expected
+//     The known answer.
+//
+// Return value:
+//   0 when the check passed, otherwise 1.
+static int check_wilson_endpoint_absolute(const char *case_name,
+  const char *endpoint_name, double value, double expected) {
+  double difference = value - expected;
+  if (fabs(difference) <= WILSON_ABSOLUTE_TOLERANCE) {
+    printf("PASS: %s, the %s\n", case_name, endpoint_name);
+    return 0;
+  }
+  printf("FAIL: %s, the %s (expected %.17g within %g, got %.17g)\n",
+    case_name, endpoint_name, expected, WILSON_ABSOLUTE_TOLERANCE, value);
+  return 1;
+}
+
+// Check the Wilson known answers: each interval's ends must match their
+// references within the relative 1e-12.
+//
+// Outputs:
+//   One PASS or FAIL line per endpoint.
+//
+// Return value:
+//   0 when every check passed, otherwise 1.
+static int check_wilson_known_answers(void) {
+  int failures = 0;
+  for (size_t i = 0; i < wilson_answer_count; i++) {
+    double ci_low = 0.0;
+    double ci_high = 0.0;
+    int status = stats_wilson_interval(wilson_answers[i].successes,
+      wilson_answers[i].trials, &ci_low, &ci_high);
+    if (status != 0) {
+      printf("FAIL: %s (stats_wilson_interval returned %d)\n",
+        wilson_answers[i].case_name, status);
+      failures++;
+      continue;
+    }
+
+    failures += check_wilson_endpoint_relative(wilson_answers[i].case_name,
+      "lower end", ci_low, wilson_answers[i].expected_low);
+    failures += check_wilson_endpoint_relative(wilson_answers[i].case_name,
+      "upper end", ci_high, wilson_answers[i].expected_high);
+  }
+  return failures;
+}
+
+// Check the Wilson edge answers: each interval's ends must stay inside
+// [0, 1], the clamp's guarantee, and match their references within the
+// absolute 1e-12 — at the edges the ends are 0 and 1, which have no
+// relative scale.
+//
+// Outputs:
+//   One PASS or FAIL line per endpoint.
+//
+// Return value:
+//   0 when every check passed, otherwise 1.
+static int check_wilson_edges(void) {
+  int failures = 0;
+  for (size_t i = 0; i < wilson_edge_answer_count; i++) {
+    double ci_low = 0.0;
+    double ci_high = 0.0;
+    int status = stats_wilson_interval(wilson_edge_answers[i].successes,
+      wilson_edge_answers[i].trials, &ci_low, &ci_high);
+    if (status != 0) {
+      printf("FAIL: %s (stats_wilson_interval returned %d)\n",
+        wilson_edge_answers[i].case_name, status);
+      failures++;
+      continue;
+    }
+
+    // The clamp's guarantee: both ends stay inside [0, 1], exactly.
+    if ((ci_low < 0.0) || (ci_low > 1.0) || (ci_high < 0.0) ||
+      (ci_high > 1.0)) {
+      printf("FAIL: %s, the ends leave [0, 1] (got %.17g and %.17g)\n",
+        wilson_edge_answers[i].case_name, ci_low, ci_high);
+      failures++;
+      continue;
+    }
+
+    failures += check_wilson_endpoint_absolute(wilson_edge_answers[i].case_name,
+      "lower end", ci_low, wilson_edge_answers[i].expected_low);
+    failures += check_wilson_endpoint_absolute(wilson_edge_answers[i].case_name,
+      "upper end", ci_high, wilson_edge_answers[i].expected_high);
+  }
+  return failures;
+}
+
+// Check the Wilson interval's exact edges: 0 successes give a lower end
+// of exactly 0, and all the successes an upper end of exactly 1. At the
+// smallest trials the formula's own ends are exactly 0 and 1 in a
+// double; at every other edge the clamp keeps the ends inside [0, 1],
+// which the table above checks.
+//
+// Outputs:
+//   One PASS or FAIL line per case.
+//
+// Return value:
+//   0 when every check passed, otherwise 1.
+static int check_wilson_exact_edges(void) {
+  int failures = 0;
+  double ci_low = 0.0;
+  double ci_high = 0.0;
+
+  // No success in the smallest family: the lower end is exactly 0.
+  int status = stats_wilson_interval(0, 1, &ci_low, &ci_high);
+  if (status != 0) {
+    printf("FAIL: the exact lower edge (stats_wilson_interval returned %d)\n",
+      status);
+    failures++;
+  } else if (ci_low == 0.0) {
+    printf("PASS: no success gives a lower end of exactly 0\n");
+  } else {
+    printf("FAIL: the exact lower edge (expected exactly 0, got %.17g)\n",
+      ci_low);
+    failures++;
+  }
+
+  // The single success: the upper end is exactly 1.
+  status = stats_wilson_interval(1, 1, &ci_low, &ci_high);
+  if (status != 0) {
+    printf("FAIL: the exact upper edge (stats_wilson_interval returned %d)\n",
+      status);
+    failures++;
+  } else if (ci_high == 1.0) {
+    printf("PASS: all the successes give an upper end of exactly 1\n");
+  } else {
+    printf("FAIL: the exact upper edge (expected exactly 1, got %.17g)\n",
+      ci_high);
+    failures++;
+  }
+
+  return failures;
+}
+
+// Check the Wilson refusals: no trials, more successes than trials, and
+// a NULL output. Each must return 1.
+//
+// Outputs:
+//   One PASS or FAIL line per case.
+//
+// Return value:
+//   0 when every case was refused, otherwise 1.
+static int check_wilson_refusals(void) {
+  int failures = 0;
+  double ci_low = 0.0;
+  double ci_high = 0.0;
+
+  // No trials: the proportion is undefined.
+  int status = stats_wilson_interval(0, 0, &ci_low, &ci_high);
+  if (status == 1) {
+    printf("PASS: no trials\n");
+  } else {
+    printf("FAIL: no trials (expected refusal, got %d)\n", status);
+    failures++;
+  }
+
+  // More successes than trials: not a count.
+  status = stats_wilson_interval(5, 3, &ci_low, &ci_high);
+  if (status == 1) {
+    printf("PASS: more successes than trials\n");
+  } else {
+    printf("FAIL: more successes than trials (expected refusal, got %d)\n",
+      status);
+    failures++;
+  }
+
+  // A NULL lower end.
+  status = stats_wilson_interval(1, 10, NULL, &ci_high);
+  if (status == 1) {
+    printf("PASS: a NULL lower end\n");
+  } else {
+    printf("FAIL: a NULL lower end (expected refusal, got %d)\n", status);
+    failures++;
+  }
+
+  // A NULL upper end.
+  status = stats_wilson_interval(1, 10, &ci_low, NULL);
+  if (status == 1) {
+    printf("PASS: a NULL upper end\n");
+  } else {
+    printf("FAIL: a NULL upper end (expected refusal, got %d)\n", status);
+    failures++;
+  }
+
+  return failures;
+}
+
 /** {@inheritdoc} */
 int run_stats_unit_tests(void) {
   int failures = 0;
@@ -391,6 +904,17 @@ int run_stats_unit_tests(void) {
   failures += check_chi_square_empty();
   failures += check_chi_square_invalid();
   failures += check_chi_square_zero_expected();
+
+  // Holm's procedure.
+  failures += check_holm_known_answers();
+  failures += check_holm_refusals();
+  failures += check_holm_empty();
+
+  // The Wilson interval.
+  failures += check_wilson_known_answers();
+  failures += check_wilson_edges();
+  failures += check_wilson_exact_edges();
+  failures += check_wilson_refusals();
 
   if (failures == 0) {
     return EXIT_SUCCESS;
