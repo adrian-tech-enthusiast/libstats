@@ -966,8 +966,7 @@ static int check_wilson_symmetry(void) {
     double mirror_high = 0.0;
     status = stats_wilson_interval(mirror_successes, trials, &mirror_low, &mirror_high);
     if (status != 0) {
-      printf("FAIL: %s, the mirror (stats_wilson_interval returned %d)\n",
-        wilson_symmetry_cases[i].case_name, status);
+      printf("FAIL: %s, the mirror (stats_wilson_interval returned %d)\n", wilson_symmetry_cases[i].case_name, status);
       failures++;
       continue;
     }
