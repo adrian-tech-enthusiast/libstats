@@ -748,8 +748,7 @@ static int check_holm_bounds_and_order(void) {
 //
 // Return value:
 //   0 when the check passed, otherwise 1.
-static int check_wilson_endpoint_relative(const char *case_name,
-  const char *endpoint_name, double value, double expected) {
+static int check_wilson_endpoint_relative(const char *case_name, const char *endpoint_name, double value, double expected) {
   double difference = value - expected;
   double tolerance = WILSON_RELATIVE_TOLERANCE * fabs(expected);
   if (fabs(difference) <= tolerance) {
@@ -777,8 +776,7 @@ static int check_wilson_endpoint_relative(const char *case_name,
 //
 // Return value:
 //   0 when the check passed, otherwise 1.
-static int check_wilson_endpoint_absolute(const char *case_name,
-  const char *endpoint_name, double value, double expected) {
+static int check_wilson_endpoint_absolute(const char *case_name, const char *endpoint_name, double value, double expected) {
   double difference = value - expected;
   if (fabs(difference) <= WILSON_ABSOLUTE_TOLERANCE) {
     printf("PASS: %s, the %s\n", case_name, endpoint_name);
