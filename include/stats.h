@@ -143,8 +143,10 @@ int stats_holm_adjust(const double *p_values, double *adjusted_out,
  *   half-width = (z / (1 + z²/n)) · sqrt((k/n)(1 − k/n)/n + z²/(4n²)).
  *
  * Both ends are clamped to [0, 1]: the interval of a proportion lies
- * inside [0, 1], and at the edges — no successes or all of them — the
- * formula's own ends are 0 and 1 up to rounding, a last bit outside.
+ * inside [0, 1]. At the edges — no successes or all of them — the ends
+ * are exactly 0 and 1: those are the formula's own exact values there,
+ * and rounding leaves a last bit on either side of them, so the
+ * function sets them directly.
  *
  * No trials leaves the proportion undefined, more successes than
  * trials is not a count, and a NULL output has nowhere to write: the

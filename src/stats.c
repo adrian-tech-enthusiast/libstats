@@ -329,6 +329,18 @@ int stats_wilson_interval(size_t successes, size_t trials,
     ci_high = 1.0;
   }
 
+  // The edges' exact ends: with no successes the lower end is 0, and
+  // with all the successes the upper end is 1. These are the formula's
+  // own exact values there, set directly, not a second clamp: rounding
+  // leaves a last bit on either side of 0 and 1 at the edges, and the
+  // clamp fixes only the side outside [0, 1].
+  if (successes == 0) {
+    ci_low = 0.0;
+  }
+  if (successes == trials) {
+    ci_high = 1.0;
+  }
+
   *ci_low_out = ci_low;
   *ci_high_out = ci_high;
   return 0;
