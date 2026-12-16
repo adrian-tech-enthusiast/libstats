@@ -236,14 +236,19 @@ static const size_t wilson_answer_count =
   sizeof(wilson_answers) / sizeof(wilson_answers[0]);
 
 // The Wilson edge answers: the edges of the proportion's range, no
-// successes and all of them, at the smallest trials and at 100. At the
-// edges the formula's own ends are 0 and 1 up to rounding; the ends
-// compare within the absolute tolerance below.
+// successes and all of them, at the smallest trials and at 7, 10 and
+// 100. At the edges the ends are exactly 0 and 1 — the formula's own
+// exact values there — and the tests assert them exactly; the other
+// end compares within the absolute tolerance below.
 static const struct wilson_answer wilson_edge_answers[] = {
   { 0, 1, 0.0, 0.79345068562276255, "no success in the smallest family" },
   { 1, 1, 0.20654931437723742, 1.0, "the single success" },
+  { 0, 7, 0.0, 0.35433043506668738, "no success in 7 trials" },
+  { 7, 7, 0.64566956493331262, 1.0, "all 7 trials" },
+  { 0, 10, 0.0, 0.2775327998628892, "no success in 10 trials" },
+  { 10, 10, 0.72246720013711074, 1.0, "all 10 trials" },
   { 0, 100, 0.0, 0.036993498206985678, "no success in 100 trials" },
-  { 100, 100, 0.96300650179301428, 1.0, "all the trials" },
+  { 100, 100, 0.96300650179301428, 1.0, "all 100 trials" },
 };
 
 // The counts of the table above.
@@ -255,9 +260,9 @@ static const size_t wilson_edge_answer_count =
 // computers, so they compare within a relative 1e-12.
 #define WILSON_RELATIVE_TOLERANCE 1e-12
 
-// The comparison tolerance of the Wilson edge endpoints: the edges'
-// known answers are exactly 0 and 1, which have no relative scale, so
-// they compare within an absolute 1e-12.
+// The comparison tolerance of the Wilson edge endpoints: the ends of
+// the edge cases that are not the exact edges' 0 and 1 compare within
+// an absolute 1e-12.
 #define WILSON_ABSOLUTE_TOLERANCE 1e-12
 
 // Check the known answers: each C(n, k) must match its expected count
@@ -748,9 +753,11 @@ static int check_wilson_known_answers(void) {
 }
 
 // Check the Wilson edge answers: each interval's ends must stay inside
-// [0, 1], the clamp's guarantee, and match their references within the
-// absolute 1e-12 — at the edges the ends are 0 and 1, which have no
-// relative scale.
+// [0, 1], the clamp's guarantee; the edge end — the lower end with no
+// successes, the upper end with all the successes — must be exactly 0
+// or exactly 1, the formula's own exact values there, asserted with no
+// tolerance; and the other end must match its reference within the
+// absolute 1e-12.
 //
 // Outputs:
 //   One PASS or FAIL line per endpoint.
@@ -780,58 +787,37 @@ static int check_wilson_edges(void) {
       continue;
     }
 
-    failures += check_wilson_endpoint_absolute(wilson_edge_answers[i].case_name,
-      "lower end", ci_low, wilson_edge_answers[i].expected_low);
-    failures += check_wilson_endpoint_absolute(wilson_edge_answers[i].case_name,
-      "upper end", ci_high, wilson_edge_answers[i].expected_high);
+    // The edge ends, asserted exactly: with no successes the lower end
+    // is exactly 0, and with all the successes the upper end is
+    // exactly 1.
+    if (wilson_edge_answers[i].successes == 0) {
+      if (ci_low == 0.0) {
+        printf("PASS: %s, the lower end is exactly 0\n",
+          wilson_edge_answers[i].case_name);
+      } else {
+        printf("FAIL: %s, the lower end (expected exactly 0, got %.17g)\n",
+          wilson_edge_answers[i].case_name, ci_low);
+        failures++;
+      }
+    } else {
+      failures += check_wilson_endpoint_absolute(wilson_edge_answers[i].case_name,
+        "lower end", ci_low, wilson_edge_answers[i].expected_low);
+    }
+
+    if (wilson_edge_answers[i].successes == wilson_edge_answers[i].trials) {
+      if (ci_high == 1.0) {
+        printf("PASS: %s, the upper end is exactly 1\n",
+          wilson_edge_answers[i].case_name);
+      } else {
+        printf("FAIL: %s, the upper end (expected exactly 1, got %.17g)\n",
+          wilson_edge_answers[i].case_name, ci_high);
+        failures++;
+      }
+    } else {
+      failures += check_wilson_endpoint_absolute(wilson_edge_answers[i].case_name,
+        "upper end", ci_high, wilson_edge_answers[i].expected_high);
+    }
   }
-  return failures;
-}
-
-// Check the Wilson interval's exact edges: 0 successes give a lower end
-// of exactly 0, and all the successes an upper end of exactly 1. At the
-// smallest trials the formula's own ends are exactly 0 and 1 in a
-// double; at every other edge the clamp keeps the ends inside [0, 1],
-// which the table above checks.
-//
-// Outputs:
-//   One PASS or FAIL line per case.
-//
-// Return value:
-//   0 when every check passed, otherwise 1.
-static int check_wilson_exact_edges(void) {
-  int failures = 0;
-  double ci_low = 0.0;
-  double ci_high = 0.0;
-
-  // No success in the smallest family: the lower end is exactly 0.
-  int status = stats_wilson_interval(0, 1, &ci_low, &ci_high);
-  if (status != 0) {
-    printf("FAIL: the exact lower edge (stats_wilson_interval returned %d)\n",
-      status);
-    failures++;
-  } else if (ci_low == 0.0) {
-    printf("PASS: no success gives a lower end of exactly 0\n");
-  } else {
-    printf("FAIL: the exact lower edge (expected exactly 0, got %.17g)\n",
-      ci_low);
-    failures++;
-  }
-
-  // The single success: the upper end is exactly 1.
-  status = stats_wilson_interval(1, 1, &ci_low, &ci_high);
-  if (status != 0) {
-    printf("FAIL: the exact upper edge (stats_wilson_interval returned %d)\n",
-      status);
-    failures++;
-  } else if (ci_high == 1.0) {
-    printf("PASS: all the successes give an upper end of exactly 1\n");
-  } else {
-    printf("FAIL: the exact upper edge (expected exactly 1, got %.17g)\n",
-      ci_high);
-    failures++;
-  }
-
   return failures;
 }
 
@@ -913,7 +899,6 @@ int run_stats_unit_tests(void) {
   // The Wilson interval.
   failures += check_wilson_known_answers();
   failures += check_wilson_edges();
-  failures += check_wilson_exact_edges();
   failures += check_wilson_refusals();
 
   if (failures == 0) {
