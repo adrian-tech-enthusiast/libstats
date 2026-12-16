@@ -1,19 +1,24 @@
 /**
  * @file stats.c
- * @brief The exact statistics helpers: binomial coefficients and the
- * chi-square statistic.
+ * @brief The exact statistics helpers: binomial coefficients, the
+ * chi-square statistic, Holm's procedure and the Wilson score interval.
  *
  * The combinatorics compute C(n, k) by the incremental product
  * Π (n − k + i) / i, each step reduced by the gcd so its product is the
  * next running value itself and is checked before it is formed; the
  * chi-square statistic sums the bins' squared deviations over their
- * expected counts, Pearson's form, and gives NAN for invalid input.
- * Tested with the known answers of tests/stats_unit_tests.c.
+ * expected counts, Pearson's form, and gives NAN for invalid input;
+ * Holm's procedure gives each test's adjusted p-value as the largest
+ * term of the sorted step-down over the p-values at or below its own,
+ * capped at 1; and the Wilson score interval is the formula's center
+ * ± half-width at the 95% normal quantile, both ends clamped to
+ * [0, 1]. Tested with the known answers of tests/stats_unit_tests.c.
  */
 
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include "../include/stats.h"
 
 // The greatest common divisor of a and b, by Euclid's algorithm: the
@@ -150,4 +155,193 @@ double stats_chi_square(const double *observed, const double *expected,
   }
 
   return statistic;
+}
+
+/** {@inheritdoc} */
+int stats_holm_adjust(const double *p_values, double *adjusted_out,
+  size_t count) {
+  // No tests: nothing to adjust, nothing written, success.
+  if (count == 0) {
+    return 0;
+  }
+
+  // With nowhere to write the result, there is nothing to do but refuse.
+  if (adjusted_out == NULL) {
+    fprintf(stderr, "Error: stats_holm_adjust has nowhere to write the "
+      "adjusted p-values.\n");
+    return 1;
+  }
+
+  // A NULL array with tests to read is a caller's bug, not an empty
+  // adjustment, so refuse it.
+  if (p_values == NULL) {
+    fprintf(stderr, "Error: stats_holm_adjust has a NULL array with %zu "
+      "tests to adjust.\n", count);
+    return 1;
+  }
+
+  // Validate first: every p-value must be a probability, inside [0, 1]
+  // and finite. NaN fails every comparison, so the check asks for the
+  // closed interval, which refuses NaN too.
+  for (size_t i = 0; i < count; i++) {
+    double p_value = p_values[i];
+    if (!((p_value >= 0.0) && (p_value <= 1.0))) {
+      fprintf(stderr, "Error: stats_holm_adjust refuses the p-value %.17g "
+        "at index %zu: a p-value is inside [0, 1] and finite.\n",
+        p_value, i);
+      return 1;
+    }
+  }
+
+  // One adjusted p-value per test, in the input's order.
+  for (size_t i = 0; i < count; i++) {
+    // This test's p-value: the adjustment takes the p-values at most it.
+    double p_value = p_values[i];
+
+    // Holm's largest term among the p-values at or below this test's:
+    // of each such p-value w, the term w · (count − k), k the number of
+    // p-values strictly below w; the largest is the test's adjustment
+    // before the cap. This is the sorted step-down's value, p~(i) = max
+    // over j ≤ i of (count − j + 1) · p(j), because the largest term at
+    // a value's first sorted position is the one that carries for its
+    // whole group; equal p-values carry the same term. The starting 0
+    // is safe: every term is at least 0, and this test's own p-value
+    // always carries one.
+    double largest_term = 0.0;
+    for (size_t j = 0; j < count; j++) {
+      double other_p_value = p_values[j];
+
+      // A p-value above this test's carries no term.
+      if (other_p_value > p_value) {
+        continue;
+      }
+
+      // The number of p-values strictly below it.
+      size_t below = 0;
+      for (size_t k = 0; k < count; k++) {
+        if (p_values[k] < other_p_value) {
+          below++;
+        }
+      }
+
+      // The term: the p-value times the number of p-values at or above
+      // it, count − below, itself among them.
+      size_t multiplier = count - below;
+      double term = (double) multiplier * other_p_value;
+      if (term > largest_term) {
+        largest_term = term;
+      }
+    }
+
+    // The cap: an adjusted p-value is a p-value, never above 1.
+    double adjusted_p_value = largest_term;
+    if (adjusted_p_value > 1.0) {
+      adjusted_p_value = 1.0;
+    }
+
+    adjusted_out[i] = adjusted_p_value;
+  }
+
+  return 0;
+}
+
+// The z of the Wilson interval's 95% confidence: the standard normal's
+// two-sided 97.5% quantile, 1.959963984540054, the value the 95%
+// interval tables cite.
+#define WILSON_Z_95 1.959963984540054
+
+/** {@inheritdoc} */
+int stats_wilson_interval(size_t successes, size_t trials,
+  double *ci_low_out, double *ci_high_out) {
+  // With nowhere to write the result, there is nothing to do but refuse.
+  if ((ci_low_out == NULL) || (ci_high_out == NULL)) {
+    fprintf(stderr, "Error: stats_wilson_interval has nowhere to write the "
+      "interval.\n");
+    return 1;
+  }
+
+  // No trials leaves the proportion undefined, and the interval with it.
+  if (trials == 0) {
+    fprintf(stderr, "Error: stats_wilson_interval has no trials: the "
+      "interval is undefined.\n");
+    return 1;
+  }
+
+  // More successes than trials is not a count.
+  if (successes > trials) {
+    fprintf(stderr, "Error: stats_wilson_interval has %zu successes in %zu "
+      "trials.\n", successes, trials);
+    return 1;
+  }
+
+  // The Wilson score interval (Wilson 1927), one named step per part of
+  // the formula:
+  //   center = (p + z²/(2n)) / (1 + z²/n)
+  //   half-width = (z / (1 + z²/n)) · sqrt(p(1 − p)/n + z²/(4n²))
+  // with p the observed proportion k/n; the interval is center ±
+  // half-width, both ends clamped to [0, 1].
+  double trials_as_double = (double) trials;
+
+  // The observed proportion, k/n.
+  double proportion = (double) successes / trials_as_double;
+
+  // The z² over n and the formula's denominator, 1 + z²/n.
+  double z_squared = WILSON_Z_95 * WILSON_Z_95;
+  double z_squared_over_n = z_squared / trials_as_double;
+  double denominator = 1.0 + z_squared_over_n;
+
+  // The center: the proportion plus half of z²/n, over the denominator.
+  double z_squared_over_2n = z_squared_over_n / 2.0;
+  double center_numerator = proportion + z_squared_over_2n;
+  double center = center_numerator / denominator;
+
+  // The half-width: z over the denominator, times the square root of
+  // the variance term p(1 − p)/n plus z²/(4n²).
+  double complement = 1.0 - proportion;
+  double variance_numerator = proportion * complement;
+  double variance_term = variance_numerator / trials_as_double;
+  double n_squared = trials_as_double * trials_as_double;
+  double four_n_squared = 4.0 * n_squared;
+  double z_squared_over_4n_squared = z_squared / four_n_squared;
+  double inside_root = variance_term + z_squared_over_4n_squared;
+  double root = sqrt(inside_root);
+  double z_over_denominator = WILSON_Z_95 / denominator;
+  double half_width = z_over_denominator * root;
+
+  // The interval's ends: the center minus and plus the half-width.
+  double ci_low = center - half_width;
+  double ci_high = center + half_width;
+
+  // The clamp to [0, 1]: the interval of a proportion lies inside
+  // [0, 1], and at the edges the formula's own ends are 0 and 1 up to
+  // rounding, a last bit outside; the clamp keeps both ends exactly
+  // inside the range.
+  if (ci_low < 0.0) {
+    ci_low = 0.0;
+  }
+  if (ci_low > 1.0) {
+    ci_low = 1.0;
+  }
+  if (ci_high < 0.0) {
+    ci_high = 0.0;
+  }
+  if (ci_high > 1.0) {
+    ci_high = 1.0;
+  }
+
+  // The edges' exact ends: with no successes the lower end is 0, and
+  // with all the successes the upper end is 1. These are the formula's
+  // own exact values there, set directly, not a second clamp: rounding
+  // leaves a last bit on either side of 0 and 1 at the edges, and the
+  // clamp fixes only the side outside [0, 1].
+  if (successes == 0) {
+    ci_low = 0.0;
+  }
+  if (successes == trials) {
+    ci_high = 1.0;
+  }
+
+  *ci_low_out = ci_low;
+  *ci_high_out = ci_high;
+  return 0;
 }

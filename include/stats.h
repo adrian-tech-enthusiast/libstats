@@ -1,15 +1,18 @@
 /**
  * @file stats.h
- * @brief Exact statistics helpers: binomial coefficients and the
- * chi-square statistic.
+ * @brief Exact statistics helpers: binomial coefficients, the
+ * chi-square statistic, Holm's procedure and the Wilson score interval.
  *
- * Two functions, neither of which allocates memory or keeps state:
+ * Four functions, none of which allocates memory or keeps state:
  * stats_combinations computes C(n, k), the number of k-combinations of n
  * items, exactly, or refuses with 0 when k > n or when the result does
- * not fit in size_t, so a count is never a wrapped integer; and
+ * not fit in size_t, so a count is never a wrapped integer;
  * stats_chi_square computes Pearson's chi-square statistic over paired
  * observed and expected counts, giving NAN for invalid input so that bad
- * input can never read as a perfect fit's 0.
+ * input can never read as a perfect fit's 0; stats_holm_adjust gives the
+ * Holm-adjusted p-value of each test in a family of tests, in the input's
+ * order; and stats_wilson_interval gives the Wilson score interval of a
+ * binomial proportion at 95% confidence, both ends clamped to [0, 1].
  */
 
 #ifndef STATS_H
@@ -85,5 +88,92 @@ size_t stats_combinations(size_t n, size_t k);
  */
 double stats_chi_square(const double *observed, const double *expected,
   size_t count);
+
+/**
+ * Holm's procedure over a family of tests' p-values: the Holm-adjusted
+ * p-value of each test, in the input's order.
+ *
+ * Holm's procedure (Holm 1979) corrects a family of tests for its
+ * number: the sorted p-values p(1) ≤ ... ≤ p(m) get the adjusted
+ * values p~(i) = max over j ≤ i of (m − j + 1) · p(j), capped at 1,
+ * and a test is significant when its adjusted p-value is at most the
+ * family's chosen alpha. This function gives the same values without
+ * the sorted array: a test's adjusted p-value is the largest of
+ * (m − k) · w over the p-values w at most its own, k the number of
+ * p-values strictly below w, capped at 1 — equal p-values get equal
+ * adjusted ones. The output keeps the input's order, one adjusted
+ * p-value per test. The function takes count³ comparisons, which is
+ * fine for a family of tens or hundreds of tests and slow for many
+ * thousands.
+ *
+ * A p-value outside [0, 1] or NaN is not a p-value, as is a NULL array
+ * with tests to read or nowhere to write the result: the function
+ * refuses them, printing one line to stderr and returning 1. Count 0
+ * gives nothing to do, with success, whatever the arrays.
+ *
+ * @param const double *p_values
+ *   The tests' p-values, one per test; each must be inside [0, 1] and
+ *   finite. A NULL array with tests to read is a refusal.
+ * @param double *adjusted_out
+ *   Where the adjusted p-values are written, one per input p-value, in
+ *   the input's order; the caller keeps it apart from the input array.
+ *   NULL with tests to adjust is a refusal.
+ * @param size_t count
+ *   The number of tests; 0 gives nothing to do, with success.
+ *
+ * @return int
+ *   0 on success, the adjusted p-values written; otherwise 1 on a
+ *   refusal (a p-value outside [0, 1] or NaN, a NULL array with tests
+ *   to read, or nowhere to write the result).
+ *
+ * @see Holm, S. (1979). A simple sequentially rejective multiple test
+ * procedure. Scandinavian Journal of Statistics, 6 (2), 65-70.
+ * @see https://en.wikipedia.org/wiki/Holm%E2%80%93Bonferroni_method
+ */
+int stats_holm_adjust(const double *p_values, double *adjusted_out,
+  size_t count);
+
+/**
+ * The Wilson score interval of a binomial proportion at 95% confidence.
+ *
+ * Formula (Wilson 1927, as the standard presents it): with k the
+ * successes in n trials and z = 1.959963984540054, the standard
+ * normal's 0.975 quantile, the two-sided 95% normal quantile, the
+ * interval is center ± half-width, where
+ *
+ *   center = (k/n + z²/(2n)) / (1 + z²/n),
+ *   half-width = (z / (1 + z²/n)) · sqrt((k/n)(1 − k/n)/n + z²/(4n²)).
+ *
+ * Both ends are clamped to [0, 1]: the interval of a proportion lies
+ * inside [0, 1]. At the edges — no successes or all of them — the ends
+ * are exactly 0 and 1: those are the formula's own exact values there,
+ * and rounding leaves a last bit on either side of them, so the
+ * function sets them directly.
+ *
+ * No trials leaves the proportion undefined, more successes than
+ * trials is not a count, and a NULL output has nowhere to write: the
+ * function refuses all three, printing one line to stderr and
+ * returning 1.
+ *
+ * @param size_t successes
+ *   The number of successes, k; at most the number of trials.
+ * @param size_t trials
+ *   The number of independent trials, n; at least 1.
+ * @param double *ci_low_out
+ *   Where the interval's lower end is written.
+ * @param double *ci_high_out
+ *   Where the interval's upper end is written.
+ *
+ * @return int
+ *   0 on success, both ends written; otherwise 1 on a refusal (no
+ *   trials, more successes than trials, or nowhere to write).
+ *
+ * @see Wilson, E. B. (1927). Probable inference, the law of succession,
+ * and statistical inference. Publications of the American Statistical
+ * Association, 22 (158), 209-212.
+ * @see https://en.wikipedia.org/wiki/Binomial_proportion_confidence_interval
+ */
+int stats_wilson_interval(size_t successes, size_t trials,
+  double *ci_low_out, double *ci_high_out);
 
 #endif /* STATS_H */
