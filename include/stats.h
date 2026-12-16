@@ -102,7 +102,9 @@ double stats_chi_square(const double *observed, const double *expected,
  * (m − k) · w over the p-values w at most its own, k the number of
  * p-values strictly below w, capped at 1 — equal p-values get equal
  * adjusted ones. The output keeps the input's order, one adjusted
- * p-value per test.
+ * p-value per test. The function takes count³ comparisons, which is
+ * fine for a family of tens or hundreds of tests and slow for many
+ * thousands.
  *
  * A p-value outside [0, 1] or NaN is not a p-value, as is a NULL array
  * with tests to read or nowhere to write the result: the function
