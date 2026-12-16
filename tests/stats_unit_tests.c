@@ -9,9 +9,10 @@
  * perfect fit, the empty case, the invalid input and the
  * expectation-zero cases; Holm's procedure against the hand-computed
  * adjusted p-values, the ties, the cap at 1 and the kept order, its
- * refusals and the empty case; and the Wilson interval against the ends
- * computed at 50-digit precision, the edges' exactly-0 and exactly-1
- * ends, and the refusals.
+ * refusals, the empty case, and its bounds and order over every row;
+ * and the Wilson interval against the ends computed at 50-digit
+ * precision, the edges' exactly-0 and exactly-1 ends, the refusals, and
+ * the symmetry, containment and narrowing properties.
  */
 
 #include <math.h>
@@ -243,6 +244,46 @@ static const size_t wilson_edge_answer_count = sizeof(wilson_edge_answers) / siz
 // the edge cases that are not the exact edges' 0 and 1 compare within
 // an absolute 1e-12.
 #define WILSON_ABSOLUTE_TOLERANCE 1e-12
+
+// A Wilson symmetry case: the interval's counts and the case's name. The
+// mirrored pair — the same trials with the mirrored successes, n − k — is
+// computed from the row, as the combinations' symmetry check computes
+// its mirror.
+struct wilson_symmetry_case {
+  size_t successes;
+  size_t trials;
+  const char *case_name;
+};
+
+// The symmetry cases: two distinct mirrored pairs, and one pair mirrored
+// by itself.
+static const struct wilson_symmetry_case wilson_symmetry_cases[] = {
+  { 10, 100, "ten of a hundred, mirrored by ninety of a hundred" },
+  { 1, 10, "one of ten, mirrored by nine of ten" },
+  { 50, 100, "fifty of a hundred, mirrored by itself" },
+};
+
+// The counts of the table above.
+static const size_t wilson_symmetry_case_count = sizeof(wilson_symmetry_cases) / sizeof(wilson_symmetry_cases[0]);
+
+// A Wilson containment case: the interval's counts and the case's name.
+struct wilson_containment_case {
+  size_t successes;
+  size_t trials;
+  const char *case_name;
+};
+
+// The containment cases: a low, a middle and a high observed
+// proportion; each interval must hold its own k/n.
+static const struct wilson_containment_case wilson_containment_cases[] = {
+  { 10, 100, "ten of a hundred" },
+  { 1, 10, "one success in ten trials" },
+  { 999, 1000, "nine hundred ninety-nine of a thousand" },
+};
+
+// The counts of the table above.
+static const size_t wilson_containment_case_count =
+  sizeof(wilson_containment_cases) / sizeof(wilson_containment_cases[0]);
 
 // Check the known answers: each C(n, k) must match its expected count
 // exactly.
@@ -627,6 +668,70 @@ static int check_holm_empty(void) {
   return failures;
 }
 
+// Check the Holm bounds and order over every known-answer row: each
+// adjusted p-value must be at least its own raw p-value and at most 1,
+// and the order must hold — when one raw p-value is at most another, its
+// adjusted value is at most the other's. Every value in the table is
+// exact in binary, so every comparison here is exact.
+//
+// Outputs:
+//   One PASS line per row, and one FAIL line per violated bound or per
+//   out-of-order pair.
+//
+// Return value:
+//   0 when every row passed, otherwise 1.
+static int check_holm_bounds_and_order(void) {
+  int failures = 0;
+  for (size_t i = 0; i < holm_answer_count; i++) {
+    const double *p_values = holm_answers[i].p_values;
+    double adjusted[HOLM_TEST_COUNT_LIMIT];
+    int status = stats_holm_adjust(p_values, adjusted, holm_answers[i].count);
+    if (status != 0) {
+      printf("FAIL: %s (stats_holm_adjust returned %d)\n", holm_answers[i].case_name, status);
+      failures++;
+      continue;
+    }
+
+    // The violations of this row; the row passes only when there are
+    // none.
+    int row_failures = 0;
+
+    // The bounds: each adjusted p-value at least its own raw p-value and
+    // at most 1, the comparisons exact.
+    for (size_t j = 0; j < holm_answers[i].count; j++) {
+      double p_value = p_values[j];
+      if (adjusted[j] < p_value) {
+        printf("FAIL: %s, p-value %zu adjusted below its raw value (raw %.17g, adjusted %.17g)\n",
+          holm_answers[i].case_name, j, p_values[j], adjusted[j]);
+        row_failures++;
+      }
+      if (adjusted[j] > 1.0) {
+        printf("FAIL: %s, p-value %zu adjusted above 1 (adjusted %.17g)\n", holm_answers[i].case_name, j, adjusted[j]);
+        row_failures++;
+      }
+    }
+
+    // The order: a raw p-value at most another's carries an adjusted
+    // value at most the other's.
+    for (size_t j = 0; j < holm_answers[i].count; j++) {
+      for (size_t k = 0; k < holm_answers[i].count; k++) {
+        if ((p_values[j] <= p_values[k]) && (adjusted[j] > adjusted[k])) {
+          printf("FAIL: %s, p-values %zu and %zu out of order (raw %.17g and %.17g, adjusted %.17g and %.17g)\n",
+            holm_answers[i].case_name, j, k, p_values[j], p_values[k], adjusted[j], adjusted[k]);
+          row_failures++;
+        }
+      }
+    }
+
+    if (row_failures == 0) {
+      printf("PASS: %s, bounds and order\n", holm_answers[i].case_name);
+    } else {
+      failures += row_failures;
+    }
+  }
+  return failures;
+}
+
 // Check one Wilson endpoint against its known answer within a relative
 // 1e-12: the value passes through sqrt, which may differ in the last
 // bit across computers. The known answer is never 0.
@@ -827,6 +932,147 @@ static int check_wilson_refusals(void) {
   return failures;
 }
 
+// Check the Wilson symmetry: the interval of k successes in n trials
+// mirrors the interval of n − k around 0.5 — its lower end equals
+// 1 minus the mirrored pair's upper end, and its upper end 1 minus the
+// mirrored pair's lower end — within the absolute 1e-12, the ends having
+// passed through sqrt.
+//
+// Outputs:
+//   One PASS or FAIL line per pair.
+//
+// Return value:
+//   0 when every pair passed, otherwise 1.
+static int check_wilson_symmetry(void) {
+  int failures = 0;
+  for (size_t i = 0; i < wilson_symmetry_case_count; i++) {
+    size_t successes = wilson_symmetry_cases[i].successes;
+    size_t trials = wilson_symmetry_cases[i].trials;
+
+    // The mirrored pair: the same trials, the mirrored successes.
+    size_t mirror_successes = trials - successes;
+
+    // The pair's interval, then the mirror's.
+    double ci_low = 0.0;
+    double ci_high = 0.0;
+    int status = stats_wilson_interval(successes, trials, &ci_low, &ci_high);
+    if (status != 0) {
+      printf("FAIL: %s (stats_wilson_interval returned %d)\n", wilson_symmetry_cases[i].case_name, status);
+      failures++;
+      continue;
+    }
+
+    double mirror_low = 0.0;
+    double mirror_high = 0.0;
+    status = stats_wilson_interval(mirror_successes, trials, &mirror_low, &mirror_high);
+    if (status != 0) {
+      printf("FAIL: %s, the mirror (stats_wilson_interval returned %d)\n", wilson_symmetry_cases[i].case_name, status);
+      failures++;
+      continue;
+    }
+
+    // The mirrored ends: 1 minus the mirror's opposite end.
+    double mirrored_high = 1.0 - mirror_high;
+    double mirrored_low = 1.0 - mirror_low;
+
+    // The pair's two ends against the mirror's two ends, within the
+    // absolute 1e-12.
+    double low_difference = fabs(ci_low - mirrored_high);
+    double high_difference = fabs(ci_high - mirrored_low);
+    if ((low_difference <= WILSON_ABSOLUTE_TOLERANCE) && (high_difference <= WILSON_ABSOLUTE_TOLERANCE)) {
+      printf("PASS: %s\n", wilson_symmetry_cases[i].case_name);
+    } else {
+      printf("FAIL: %s (the lower end off by %.17g, the upper end off by %.17g)\n",
+        wilson_symmetry_cases[i].case_name, low_difference, high_difference);
+      failures++;
+    }
+  }
+  return failures;
+}
+
+// Check the Wilson containment: the interval holds the observed
+// proportion k/n, within the absolute 1e-12, at a low, a middle and a
+// high proportion.
+//
+// Outputs:
+//   One PASS or FAIL line per case.
+//
+// Return value:
+//   0 when every case passed, otherwise 1.
+static int check_wilson_containment(void) {
+  int failures = 0;
+  for (size_t i = 0; i < wilson_containment_case_count; i++) {
+    size_t successes = wilson_containment_cases[i].successes;
+    size_t trials = wilson_containment_cases[i].trials;
+
+    double ci_low = 0.0;
+    double ci_high = 0.0;
+    int status = stats_wilson_interval(successes, trials, &ci_low, &ci_high);
+    if (status != 0) {
+      printf("FAIL: %s (stats_wilson_interval returned %d)\n", wilson_containment_cases[i].case_name, status);
+      failures++;
+      continue;
+    }
+
+    // The observed proportion, k/n.
+    double trials_as_double = (double) trials;
+    double proportion = (double) successes / trials_as_double;
+
+    // The containment: the proportion inside the interval widened by the
+    // absolute 1e-12 on either side.
+    double low_band = ci_low - WILSON_ABSOLUTE_TOLERANCE;
+    double high_band = ci_high + WILSON_ABSOLUTE_TOLERANCE;
+    if ((proportion >= low_band) && (proportion <= high_band)) {
+      printf("PASS: %s\n", wilson_containment_cases[i].case_name);
+    } else {
+      printf("FAIL: %s, the proportion %.17g lies outside [%.17g, %.17g] within %g\n",
+        wilson_containment_cases[i].case_name, proportion, ci_low, ci_high, WILSON_ABSOLUTE_TOLERANCE);
+      failures++;
+    }
+  }
+  return failures;
+}
+
+// Check the Wilson narrowing: at the same proportion, more trials give a
+// narrower interval — the width at 50 of 100 is below the width at 25 of
+// 50, strictly.
+//
+// Outputs:
+//   One PASS or FAIL line.
+//
+// Return value:
+//   0 when the check passed, otherwise 1.
+static int check_wilson_narrowing(void) {
+  // The interval at 50 of 100, then at 25 of 50: the same proportion of
+  // a half, twice the trials.
+  double ci_low_at_100 = 0.0;
+  double ci_high_at_100 = 0.0;
+  int status = stats_wilson_interval(50, 100, &ci_low_at_100, &ci_high_at_100);
+  if (status != 0) {
+    printf("FAIL: the narrowing (stats_wilson_interval returned %d)\n", status);
+    return 1;
+  }
+
+  double ci_low_at_50 = 0.0;
+  double ci_high_at_50 = 0.0;
+  status = stats_wilson_interval(25, 50, &ci_low_at_50, &ci_high_at_50);
+  if (status != 0) {
+    printf("FAIL: the narrowing (stats_wilson_interval returned %d)\n", status);
+    return 1;
+  }
+
+  // The widths: the upper end minus the lower end.
+  double width_at_100 = ci_high_at_100 - ci_low_at_100;
+  double width_at_50 = ci_high_at_50 - ci_low_at_50;
+  if (width_at_100 < width_at_50) {
+    printf("PASS: the narrowing, the width at 50 of 100 is below the width at 25 of 50\n");
+    return 0;
+  }
+  printf("FAIL: the narrowing (the width at 50 of 100, %.17g, is not below the width at 25 of 50, %.17g)\n",
+    width_at_100, width_at_50);
+  return 1;
+}
+
 /** {@inheritdoc} */
 int run_stats_unit_tests(void) {
   int failures = 0;
@@ -848,11 +1094,15 @@ int run_stats_unit_tests(void) {
   failures += check_holm_known_answers();
   failures += check_holm_refusals();
   failures += check_holm_empty();
+  failures += check_holm_bounds_and_order();
 
   // The Wilson interval.
   failures += check_wilson_known_answers();
   failures += check_wilson_edges();
   failures += check_wilson_refusals();
+  failures += check_wilson_symmetry();
+  failures += check_wilson_containment();
+  failures += check_wilson_narrowing();
 
   if (failures == 0) {
     return EXIT_SUCCESS;
