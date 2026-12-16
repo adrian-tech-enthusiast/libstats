@@ -117,8 +117,7 @@ double stats_chi_square(const double *observed, const double *expected, size_t c
 
     // A count below 0 is not a count, and a non-finite count is not a
     // number the statistic can use: flag the bin as invalid and go on.
-    if ((!isfinite(observed_count)) || (observed_count < 0.0) ||
-      (!isfinite(expected_count)) || (expected_count < 0.0)) {
+    if ((!isfinite(observed_count)) || (observed_count < 0.0) || (!isfinite(expected_count)) || (expected_count < 0.0)) {
       invalid_bin = 1;
       continue;
     }
@@ -182,8 +181,7 @@ int stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count
   for (size_t i = 0; i < count; i++) {
     double p_value = p_values[i];
     if (!((p_value >= 0.0) && (p_value <= 1.0))) {
-      fprintf(stderr, "Error: stats_holm_adjust refuses the p-value %.17g "
-        "at index %zu: a p-value is inside [0, 1] and finite.\n", p_value, i);
+      fprintf(stderr, "Error: stats_holm_adjust refuses the p-value %.17g at index %zu: a p-value is inside [0, 1] and finite.\n", p_value, i);
       return 1;
     }
   }

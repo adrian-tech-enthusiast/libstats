@@ -282,8 +282,7 @@ static const struct wilson_containment_case wilson_containment_cases[] = {
 };
 
 // The counts of the table above.
-static const size_t wilson_containment_case_count =
-  sizeof(wilson_containment_cases) / sizeof(wilson_containment_cases[0]);
+static const size_t wilson_containment_case_count = sizeof(wilson_containment_cases) / sizeof(wilson_containment_cases[0]);
 
 // Check the known answers: each C(n, k) must match its expected count
 // exactly.
@@ -415,15 +414,13 @@ static int check_symmetry(void) {
 static int check_chi_square_known_answers(void) {
   int failures = 0;
   for (size_t i = 0; i < chi_square_answer_count; i++) {
-    double statistic = stats_chi_square(chi_square_answers[i].observed,
-      chi_square_answers[i].expected, chi_square_answers[i].count);
+    double statistic = stats_chi_square(chi_square_answers[i].observed, chi_square_answers[i].expected, chi_square_answers[i].count);
 
     // The exact comparison: every expected value is exact in binary.
     if (statistic == chi_square_answers[i].expected_statistic) {
       printf("PASS: %s\n", chi_square_answers[i].case_name);
     } else {
-      printf("FAIL: %s (expected %.20g, got %.20g)\n",
-        chi_square_answers[i].case_name, chi_square_answers[i].expected_statistic, statistic);
+      printf("FAIL: %s (expected %.20g, got %.20g)\n", chi_square_answers[i].case_name, chi_square_answers[i].expected_statistic, statistic);
       failures++;
     }
   }
@@ -482,8 +479,7 @@ static int check_chi_square_invalid(void) {
   if (isnan(null_observed_result) && isnan(null_expected_result)) {
     printf("PASS: the NULL arrays with bins give NAN\n");
   } else {
-    printf("FAIL: the NULL arrays with bins (expected NAN, got %.20g and %.20g)\n",
-      null_observed_result, null_expected_result);
+    printf("FAIL: the NULL arrays with bins (expected NAN, got %.20g and %.20g)\n", null_observed_result, null_expected_result);
     failures++;
   }
 
@@ -493,8 +489,7 @@ static int check_chi_square_invalid(void) {
   if (isnan(negative_observed_result) && isnan(negative_expected_result)) {
     printf("PASS: the negative counts give NAN\n");
   } else {
-    printf("FAIL: the negative counts (expected NAN, got %.20g and %.20g)\n",
-      negative_observed_result, negative_expected_result);
+    printf("FAIL: the negative counts (expected NAN, got %.20g and %.20g)\n", negative_observed_result, negative_expected_result);
     failures++;
   }
 
@@ -520,8 +515,7 @@ static int check_chi_square_invalid(void) {
   if (isnan(empty_bin_first_result) && isnan(empty_bin_last_result)) {
     printf("PASS: the empty bin hides no invalid count, in either order\n");
   } else {
-    printf("FAIL: the empty bin hiding an invalid count (expected NAN, got %.20g and %.20g)\n",
-      empty_bin_first_result, empty_bin_last_result);
+    printf("FAIL: the empty bin hiding an invalid count (expected NAN, got %.20g and %.20g)\n", empty_bin_first_result, empty_bin_last_result);
     failures++;
   }
 
@@ -574,8 +568,7 @@ static int check_holm_known_answers(void) {
     int row_failures = 0;
     for (size_t j = 0; j < holm_answers[i].count; j++) {
       if (adjusted[j] != holm_answers[i].expected_adjusted[j]) {
-        printf("FAIL: %s, p-value %zu (expected %.17g, got %.17g)\n", holm_answers[i].case_name, j,
-          holm_answers[i].expected_adjusted[j], adjusted[j]);
+        printf("FAIL: %s, p-value %zu (expected %.17g, got %.17g)\n", holm_answers[i].case_name, j, holm_answers[i].expected_adjusted[j], adjusted[j]);
         row_failures++;
       }
     }
@@ -701,8 +694,7 @@ static int check_holm_bounds_and_order(void) {
     for (size_t j = 0; j < holm_answers[i].count; j++) {
       double p_value = p_values[j];
       if (adjusted[j] < p_value) {
-        printf("FAIL: %s, p-value %zu adjusted below its raw value (raw %.17g, adjusted %.17g)\n",
-          holm_answers[i].case_name, j, p_values[j], adjusted[j]);
+        printf("FAIL: %s, p-value %zu adjusted below its raw value (raw %.17g, adjusted %.17g)\n", holm_answers[i].case_name, j, p_values[j], adjusted[j]);
         row_failures++;
       }
       if (adjusted[j] > 1.0) {
@@ -716,8 +708,7 @@ static int check_holm_bounds_and_order(void) {
     for (size_t j = 0; j < holm_answers[i].count; j++) {
       for (size_t k = 0; k < holm_answers[i].count; k++) {
         if ((p_values[j] <= p_values[k]) && (adjusted[j] > adjusted[k])) {
-          printf("FAIL: %s, p-values %zu and %zu out of order (raw %.17g and %.17g, adjusted %.17g and %.17g)\n",
-            holm_answers[i].case_name, j, k, p_values[j], p_values[k], adjusted[j], adjusted[k]);
+          printf("FAIL: %s, p-values %zu and %zu out of order (raw %.17g and %.17g, adjusted %.17g and %.17g)\n", holm_answers[i].case_name, j, k, p_values[j], p_values[k], adjusted[j], adjusted[k]);
           row_failures++;
         }
       }
@@ -748,16 +739,14 @@ static int check_holm_bounds_and_order(void) {
 //
 // Return value:
 //   0 when the check passed, otherwise 1.
-static int check_wilson_endpoint_relative(const char *case_name,
-  const char *endpoint_name, double value, double expected) {
+static int check_wilson_endpoint_relative(const char *case_name, const char *endpoint_name, double value, double expected) {
   double difference = value - expected;
   double tolerance = WILSON_RELATIVE_TOLERANCE * fabs(expected);
   if (fabs(difference) <= tolerance) {
     printf("PASS: %s, the %s\n", case_name, endpoint_name);
     return 0;
   }
-  printf("FAIL: %s, the %s (expected %.17g within a relative %g, got %.17g)\n",
-    case_name, endpoint_name, expected, WILSON_RELATIVE_TOLERANCE, value);
+  printf("FAIL: %s, the %s (expected %.17g within a relative %g, got %.17g)\n", case_name, endpoint_name, expected, WILSON_RELATIVE_TOLERANCE, value);
   return 1;
 }
 
@@ -777,15 +766,13 @@ static int check_wilson_endpoint_relative(const char *case_name,
 //
 // Return value:
 //   0 when the check passed, otherwise 1.
-static int check_wilson_endpoint_absolute(const char *case_name,
-  const char *endpoint_name, double value, double expected) {
+static int check_wilson_endpoint_absolute(const char *case_name, const char *endpoint_name, double value, double expected) {
   double difference = value - expected;
   if (fabs(difference) <= WILSON_ABSOLUTE_TOLERANCE) {
     printf("PASS: %s, the %s\n", case_name, endpoint_name);
     return 0;
   }
-  printf("FAIL: %s, the %s (expected %.17g within %g, got %.17g)\n",
-    case_name, endpoint_name, expected, WILSON_ABSOLUTE_TOLERANCE, value);
+  printf("FAIL: %s, the %s (expected %.17g within %g, got %.17g)\n", case_name, endpoint_name, expected, WILSON_ABSOLUTE_TOLERANCE, value);
   return 1;
 }
 
@@ -809,10 +796,8 @@ static int check_wilson_known_answers(void) {
       continue;
     }
 
-    failures += check_wilson_endpoint_relative(wilson_answers[i].case_name,
-      "lower end", ci_low, wilson_answers[i].expected_low);
-    failures += check_wilson_endpoint_relative(wilson_answers[i].case_name,
-      "upper end", ci_high, wilson_answers[i].expected_high);
+    failures += check_wilson_endpoint_relative(wilson_answers[i].case_name, "lower end", ci_low, wilson_answers[i].expected_low);
+    failures += check_wilson_endpoint_relative(wilson_answers[i].case_name, "upper end", ci_high, wilson_answers[i].expected_high);
   }
   return failures;
 }
@@ -834,8 +819,7 @@ static int check_wilson_edges(void) {
   for (size_t i = 0; i < wilson_edge_answer_count; i++) {
     double ci_low = 0.0;
     double ci_high = 0.0;
-    int status = stats_wilson_interval(wilson_edge_answers[i].successes,
-      wilson_edge_answers[i].trials, &ci_low, &ci_high);
+    int status = stats_wilson_interval(wilson_edge_answers[i].successes, wilson_edge_answers[i].trials, &ci_low, &ci_high);
     if (status != 0) {
       printf("FAIL: %s (stats_wilson_interval returned %d)\n", wilson_edge_answers[i].case_name, status);
       failures++;
@@ -844,8 +828,7 @@ static int check_wilson_edges(void) {
 
     // The clamp's guarantee: both ends stay inside [0, 1], exactly.
     if ((ci_low < 0.0) || (ci_low > 1.0) || (ci_high < 0.0) || (ci_high > 1.0)) {
-      printf("FAIL: %s, the ends leave [0, 1] (got %.17g and %.17g)\n",
-        wilson_edge_answers[i].case_name, ci_low, ci_high);
+      printf("FAIL: %s, the ends leave [0, 1] (got %.17g and %.17g)\n", wilson_edge_answers[i].case_name, ci_low, ci_high);
       failures++;
       continue;
     }
@@ -861,8 +844,7 @@ static int check_wilson_edges(void) {
         failures++;
       }
     } else {
-      failures += check_wilson_endpoint_absolute(wilson_edge_answers[i].case_name,
-        "lower end", ci_low, wilson_edge_answers[i].expected_low);
+      failures += check_wilson_endpoint_absolute(wilson_edge_answers[i].case_name, "lower end", ci_low, wilson_edge_answers[i].expected_low);
     }
 
     if (wilson_edge_answers[i].successes == wilson_edge_answers[i].trials) {
@@ -873,8 +855,7 @@ static int check_wilson_edges(void) {
         failures++;
       }
     } else {
-      failures += check_wilson_endpoint_absolute(wilson_edge_answers[i].case_name,
-        "upper end", ci_high, wilson_edge_answers[i].expected_high);
+      failures += check_wilson_endpoint_absolute(wilson_edge_answers[i].case_name, "upper end", ci_high, wilson_edge_answers[i].expected_high);
     }
   }
   return failures;
@@ -982,8 +963,7 @@ static int check_wilson_symmetry(void) {
     if ((low_difference <= WILSON_ABSOLUTE_TOLERANCE) && (high_difference <= WILSON_ABSOLUTE_TOLERANCE)) {
       printf("PASS: %s\n", wilson_symmetry_cases[i].case_name);
     } else {
-      printf("FAIL: %s (the lower end off by %.17g, the upper end off by %.17g)\n",
-        wilson_symmetry_cases[i].case_name, low_difference, high_difference);
+      printf("FAIL: %s (the lower end off by %.17g, the upper end off by %.17g)\n", wilson_symmetry_cases[i].case_name, low_difference, high_difference);
       failures++;
     }
   }
@@ -1025,8 +1005,7 @@ static int check_wilson_containment(void) {
     if ((proportion >= low_band) && (proportion <= high_band)) {
       printf("PASS: %s\n", wilson_containment_cases[i].case_name);
     } else {
-      printf("FAIL: %s, the proportion %.17g lies outside [%.17g, %.17g] within %g\n",
-        wilson_containment_cases[i].case_name, proportion, ci_low, ci_high, WILSON_ABSOLUTE_TOLERANCE);
+      printf("FAIL: %s, the proportion %.17g lies outside [%.17g, %.17g] within %g\n", wilson_containment_cases[i].case_name, proportion, ci_low, ci_high, WILSON_ABSOLUTE_TOLERANCE);
       failures++;
     }
   }
@@ -1068,8 +1047,7 @@ static int check_wilson_narrowing(void) {
     printf("PASS: the narrowing, the width at 50 of 100 is below the width at 25 of 50\n");
     return 0;
   }
-  printf("FAIL: the narrowing (the width at 50 of 100, %.17g, is not below the width at 25 of 50, %.17g)\n",
-    width_at_100, width_at_50);
+  printf("FAIL: the narrowing (the width at 50 of 100, %.17g, is not below the width at 25 of 50, %.17g)\n", width_at_100, width_at_50);
   return 1;
 }
 
