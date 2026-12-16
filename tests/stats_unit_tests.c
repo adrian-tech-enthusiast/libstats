@@ -53,8 +53,7 @@ static const struct combination_answer combination_answers[] = {
 };
 
 // The counts of the table above.
-static const size_t combination_answer_count =
-  sizeof(combination_answers) / sizeof(combination_answers[0]);
+static const size_t combination_answer_count = sizeof(combination_answers) / sizeof(combination_answers[0]);
 
 // The counts of the chi-square known answers, hand-computed. Every
 // expected statistic is exact in binary — an integer, or a dyadic
@@ -86,23 +85,16 @@ struct chi_square_answer {
 // The chi-square known answers: the hand-computed statistic of each pair
 // of count arrays.
 static const struct chi_square_answer chi_square_answers[] = {
-  { two_categories_observed, two_categories_expected, 2, 2.0,
-    "two categories, symmetric deviations" },
-  { four_categories_observed, four_categories_expected, 4, 0.25,
-    "four categories near uniform" },
-  { large_deviations_observed, large_deviations_expected, 2, 3.0,
-    "two categories, large deviations" },
-  { one_bin_observed, one_bin_expected, 1, 5.0,
-    "one bin" },
-  { perfect_fit_observed, perfect_fit_expected, 3, 0.0,
-    "the perfect fit" },
-  { empty_category_observed, empty_category_expected, 2, 0.0,
-    "an empty category with no observation" },
+  { two_categories_observed, two_categories_expected, 2, 2.0, "two categories, symmetric deviations" },
+  { four_categories_observed, four_categories_expected, 4, 0.25, "four categories near uniform" },
+  { large_deviations_observed, large_deviations_expected, 2, 3.0, "two categories, large deviations" },
+  { one_bin_observed, one_bin_expected, 1, 5.0, "one bin" },
+  { perfect_fit_observed, perfect_fit_expected, 3, 0.0, "the perfect fit" },
+  { empty_category_observed, empty_category_expected, 2, 0.0, "an empty category with no observation" },
 };
 
 // The counts of the table above.
-static const size_t chi_square_answer_count =
-  sizeof(chi_square_answers) / sizeof(chi_square_answers[0]);
+static const size_t chi_square_answer_count = sizeof(chi_square_answers) / sizeof(chi_square_answers[0]);
 
 // The known answers of Holm's procedure, hand-computed from Holm 1979's
 // sorted step-down, p~(i) = max over j ≤ i of (m − j + 1) · p(j), capped
@@ -139,10 +131,8 @@ static const double ordered_adjusted[] = {0.046875, 0.0625, 0.0625};
 static const double reversed_p_values[] = {0.0625, 0.03125, 0.015625};
 static const double reversed_adjusted[] = {0.0625, 0.0625, 0.046875};
 
-static const double six_tests_p_values[] =
-  {0.03125, 0.5, 0.125, 0.0625, 0.25, 0.375};
-static const double six_tests_adjusted[] =
-  {0.1875, 0.75, 0.5, 0.3125, 0.75, 0.75};
+static const double six_tests_p_values[] = {0.03125, 0.5, 0.125, 0.0625, 0.25, 0.375};
+static const double six_tests_adjusted[] = {0.1875, 0.75, 0.5, 0.3125, 0.75, 0.75};
 
 static const double zero_p_values[] = {0.0, 0.5};
 static const double zero_adjusted[] = {0.0, 0.5};
@@ -160,12 +150,9 @@ struct holm_answer {
 // row of p-values above.
 static const struct holm_answer holm_answers[] = {
   { one_test_p_values, 1, one_test_adjusted, "a single test" },
-  { two_tests_p_values, 2, two_tests_adjusted,
-    "two tests, the smallest first" },
-  { meeting_point_p_values, 2, meeting_point_adjusted,
-    "two tests, the adjustments meeting" },
-  { three_step_p_values, 3, three_step_adjusted,
-    "three tests, the running max over them" },
+  { two_tests_p_values, 2, two_tests_adjusted, "two tests, the smallest first" },
+  { meeting_point_p_values, 2, meeting_point_adjusted, "two tests, the adjustments meeting" },
+  { three_step_p_values, 3, three_step_adjusted, "three tests, the running max over them" },
   { equal_p_values, 3, equal_adjusted, "three equal p-values" },
   { tie_among_p_values, 3, tie_adjusted, "a tie among them" },
   { capped_p_values, 3, capped_adjusted, "the cap at 1" },
@@ -176,8 +163,7 @@ static const struct holm_answer holm_answers[] = {
 };
 
 // The counts of the table above.
-static const size_t holm_answer_count =
-  sizeof(holm_answers) / sizeof(holm_answers[0]);
+static const size_t holm_answer_count = sizeof(holm_answers) / sizeof(holm_answers[0]);
 
 // A refusal case of Holm's procedure: one p-value the procedure must
 // refuse, and the case's name.
@@ -197,8 +183,7 @@ static const struct holm_refusal_case holm_refusal_cases[] = {
 };
 
 // The counts of the table above.
-static const size_t holm_refusal_case_count =
-  sizeof(holm_refusal_cases) / sizeof(holm_refusal_cases[0]);
+static const size_t holm_refusal_case_count = sizeof(holm_refusal_cases) / sizeof(holm_refusal_cases[0]);
 
 // The largest row of the Holm table above: six tests. The tests'
 // adjusted-p-value arrays hold at most this many p-values.
@@ -221,19 +206,14 @@ struct wilson_answer {
 // The Wilson known answers: the interval's ends at fixed counts, from
 // the middle of the range to near its edge.
 static const struct wilson_answer wilson_answers[] = {
-  { 50, 100, 0.40383153036599562, 0.59616846963400438,
-    "half the trials" },
-  { 10, 100, 0.055229137060675088, 0.17436566150491345,
-    "one tenth of the trials" },
-  { 1, 10, 0.017876213095072906, 0.40415002679523848,
-    "one success in ten trials" },
-  { 999, 1000, 0.99435744140204207, 0.99982345362937397,
-    "near all the trials" },
+  { 50, 100, 0.40383153036599562, 0.59616846963400438, "half the trials" },
+  { 10, 100, 0.055229137060675088, 0.17436566150491345, "one tenth of the trials" },
+  { 1, 10, 0.017876213095072906, 0.40415002679523848, "one success in ten trials" },
+  { 999, 1000, 0.99435744140204207, 0.99982345362937397, "near all the trials" },
 };
 
 // The counts of the table above.
-static const size_t wilson_answer_count =
-  sizeof(wilson_answers) / sizeof(wilson_answers[0]);
+static const size_t wilson_answer_count = sizeof(wilson_answers) / sizeof(wilson_answers[0]);
 
 // The Wilson edge answers: the edges of the proportion's range, no
 // successes and all of them, at the smallest trials and at 7, 10 and
@@ -252,8 +232,7 @@ static const struct wilson_answer wilson_edge_answers[] = {
 };
 
 // The counts of the table above.
-static const size_t wilson_edge_answer_count =
-  sizeof(wilson_edge_answers) / sizeof(wilson_edge_answers[0]);
+static const size_t wilson_edge_answer_count = sizeof(wilson_edge_answers) / sizeof(wilson_edge_answers[0]);
 
 // The comparison tolerance of the Wilson interval's known answers: the
 // ends pass through sqrt, which may differ in the last bit across
@@ -285,8 +264,7 @@ static int check_combination_known_answers(void) {
     if (value == combination_answers[i].expected) {
       printf("PASS: C(%zu, %zu) = %zu\n", n, k, combination_answers[i].expected);
     } else {
-      printf("FAIL: C(%zu, %zu) (expected %zu, got %zu)\n", n, k,
-        combination_answers[i].expected, value);
+      printf("FAIL: C(%zu, %zu) (expected %zu, got %zu)\n", n, k, combination_answers[i].expected, value);
       failures++;
     }
   }
@@ -404,8 +382,7 @@ static int check_chi_square_known_answers(void) {
       printf("PASS: %s\n", chi_square_answers[i].case_name);
     } else {
       printf("FAIL: %s (expected %.20g, got %.20g)\n",
-        chi_square_answers[i].case_name, chi_square_answers[i].expected_statistic,
-        statistic);
+        chi_square_answers[i].case_name, chi_square_answers[i].expected_statistic, statistic);
       failures++;
     }
   }
@@ -429,8 +406,7 @@ static int check_chi_square_empty(void) {
     printf("PASS: the empty sum is 0\n");
     return 0;
   }
-  printf("FAIL: the empty sum (expected 0, got %.20g and %.20g)\n",
-    empty, empty_with_arrays);
+  printf("FAIL: the empty sum (expected 0, got %.20g and %.20g)\n", empty, empty_with_arrays);
   return 1;
 }
 
@@ -471,10 +447,8 @@ static int check_chi_square_invalid(void) {
   }
 
   // The negative counts.
-  double negative_observed_result =
-    stats_chi_square(negative_observed, valid_counts, 2);
-  double negative_expected_result =
-    stats_chi_square(valid_counts, negative_expected, 2);
+  double negative_observed_result = stats_chi_square(negative_observed, valid_counts, 2);
+  double negative_expected_result = stats_chi_square(valid_counts, negative_expected, 2);
   if (isnan(negative_observed_result) && isnan(negative_expected_result)) {
     printf("PASS: the negative counts give NAN\n");
   } else {
@@ -489,8 +463,7 @@ static int check_chi_square_invalid(void) {
   if (isnan(infinite_result) && isnan(nan_result)) {
     printf("PASS: the non-finite counts give NAN\n");
   } else {
-    printf("FAIL: the non-finite counts (expected NAN, got %.20g and %.20g)\n",
-      infinite_result, nan_result);
+    printf("FAIL: the non-finite counts (expected NAN, got %.20g and %.20g)\n", infinite_result, nan_result);
     failures++;
   }
 
@@ -501,10 +474,8 @@ static int check_chi_square_invalid(void) {
   static const double empty_bin_last_observed[] = {-1.0, 1.0};
   static const double empty_bin_last_expected[] = {1.0, 0.0};
 
-  double empty_bin_first_result =
-    stats_chi_square(empty_bin_first_observed, empty_bin_first_expected, 2);
-  double empty_bin_last_result =
-    stats_chi_square(empty_bin_last_observed, empty_bin_last_expected, 2);
+  double empty_bin_first_result = stats_chi_square(empty_bin_first_observed, empty_bin_first_expected, 2);
+  double empty_bin_last_result = stats_chi_square(empty_bin_last_observed, empty_bin_last_expected, 2);
   if (isnan(empty_bin_first_result) && isnan(empty_bin_last_result)) {
     printf("PASS: the empty bin hides no invalid count, in either order\n");
   } else {
@@ -535,8 +506,7 @@ static int check_chi_square_zero_expected(void) {
     printf("PASS: an observed count where none is expected gives INFINITY\n");
     return 0;
   }
-  printf("FAIL: the expectation-zero case (expected INFINITY, got %.20g)\n",
-    statistic);
+  printf("FAIL: the expectation-zero case (expected INFINITY, got %.20g)\n", statistic);
   return 1;
 }
 
@@ -553,11 +523,9 @@ static int check_holm_known_answers(void) {
   int failures = 0;
   for (size_t i = 0; i < holm_answer_count; i++) {
     double adjusted[HOLM_TEST_COUNT_LIMIT];
-    int status = stats_holm_adjust(holm_answers[i].p_values, adjusted,
-      holm_answers[i].count);
+    int status = stats_holm_adjust(holm_answers[i].p_values, adjusted, holm_answers[i].count);
     if (status != 0) {
-      printf("FAIL: %s (stats_holm_adjust returned %d)\n",
-        holm_answers[i].case_name, status);
+      printf("FAIL: %s (stats_holm_adjust returned %d)\n", holm_answers[i].case_name, status);
       failures++;
       continue;
     }
@@ -565,8 +533,7 @@ static int check_holm_known_answers(void) {
     int row_failures = 0;
     for (size_t j = 0; j < holm_answers[i].count; j++) {
       if (adjusted[j] != holm_answers[i].expected_adjusted[j]) {
-        printf("FAIL: %s, p-value %zu (expected %.17g, got %.17g)\n",
-          holm_answers[i].case_name, j,
+        printf("FAIL: %s, p-value %zu (expected %.17g, got %.17g)\n", holm_answers[i].case_name, j,
           holm_answers[i].expected_adjusted[j], adjusted[j]);
         row_failures++;
       }
@@ -601,8 +568,7 @@ static int check_holm_refusals(void) {
     if (status == 1) {
       printf("PASS: %s\n", holm_refusal_cases[i].case_name);
     } else {
-      printf("FAIL: %s (expected refusal, got %d)\n",
-        holm_refusal_cases[i].case_name, status);
+      printf("FAIL: %s (expected refusal, got %d)\n", holm_refusal_cases[i].case_name, status);
       failures++;
     }
   }
@@ -613,8 +579,7 @@ static int check_holm_refusals(void) {
   if (status == 1) {
     printf("PASS: a NULL array with a test to adjust\n");
   } else {
-    printf("FAIL: a NULL array with a test to adjust (expected refusal, got %d)\n",
-      status);
+    printf("FAIL: a NULL array with a test to adjust (expected refusal, got %d)\n", status);
     failures++;
   }
 
@@ -623,8 +588,7 @@ static int check_holm_refusals(void) {
   if (status == 1) {
     printf("PASS: a NULL output with a test to adjust\n");
   } else {
-    printf("FAIL: a NULL output with a test to adjust (expected refusal, got %d)\n",
-      status);
+    printf("FAIL: a NULL output with a test to adjust (expected refusal, got %d)\n", status);
     failures++;
   }
 
@@ -646,8 +610,7 @@ static int check_holm_empty(void) {
   if (status == 0) {
     printf("PASS: the empty adjustment with NULL arrays\n");
   } else {
-    printf("FAIL: the empty adjustment with NULL arrays (expected success, got %d)\n",
-      status);
+    printf("FAIL: the empty adjustment with NULL arrays (expected success, got %d)\n", status);
     failures++;
   }
 
@@ -657,8 +620,7 @@ static int check_holm_empty(void) {
   if (status == 0) {
     printf("PASS: the empty adjustment with arrays\n");
   } else {
-    printf("FAIL: the empty adjustment with arrays (expected success, got %d)\n",
-      status);
+    printf("FAIL: the empty adjustment with arrays (expected success, got %d)\n", status);
     failures++;
   }
 
@@ -735,11 +697,9 @@ static int check_wilson_known_answers(void) {
   for (size_t i = 0; i < wilson_answer_count; i++) {
     double ci_low = 0.0;
     double ci_high = 0.0;
-    int status = stats_wilson_interval(wilson_answers[i].successes,
-      wilson_answers[i].trials, &ci_low, &ci_high);
+    int status = stats_wilson_interval(wilson_answers[i].successes, wilson_answers[i].trials, &ci_low, &ci_high);
     if (status != 0) {
-      printf("FAIL: %s (stats_wilson_interval returned %d)\n",
-        wilson_answers[i].case_name, status);
+      printf("FAIL: %s (stats_wilson_interval returned %d)\n", wilson_answers[i].case_name, status);
       failures++;
       continue;
     }
@@ -772,15 +732,13 @@ static int check_wilson_edges(void) {
     int status = stats_wilson_interval(wilson_edge_answers[i].successes,
       wilson_edge_answers[i].trials, &ci_low, &ci_high);
     if (status != 0) {
-      printf("FAIL: %s (stats_wilson_interval returned %d)\n",
-        wilson_edge_answers[i].case_name, status);
+      printf("FAIL: %s (stats_wilson_interval returned %d)\n", wilson_edge_answers[i].case_name, status);
       failures++;
       continue;
     }
 
     // The clamp's guarantee: both ends stay inside [0, 1], exactly.
-    if ((ci_low < 0.0) || (ci_low > 1.0) || (ci_high < 0.0) ||
-      (ci_high > 1.0)) {
+    if ((ci_low < 0.0) || (ci_low > 1.0) || (ci_high < 0.0) || (ci_high > 1.0)) {
       printf("FAIL: %s, the ends leave [0, 1] (got %.17g and %.17g)\n",
         wilson_edge_answers[i].case_name, ci_low, ci_high);
       failures++;
@@ -792,11 +750,9 @@ static int check_wilson_edges(void) {
     // exactly 1.
     if (wilson_edge_answers[i].successes == 0) {
       if (ci_low == 0.0) {
-        printf("PASS: %s, the lower end is exactly 0\n",
-          wilson_edge_answers[i].case_name);
+        printf("PASS: %s, the lower end is exactly 0\n", wilson_edge_answers[i].case_name);
       } else {
-        printf("FAIL: %s, the lower end (expected exactly 0, got %.17g)\n",
-          wilson_edge_answers[i].case_name, ci_low);
+        printf("FAIL: %s, the lower end (expected exactly 0, got %.17g)\n", wilson_edge_answers[i].case_name, ci_low);
         failures++;
       }
     } else {
@@ -806,11 +762,9 @@ static int check_wilson_edges(void) {
 
     if (wilson_edge_answers[i].successes == wilson_edge_answers[i].trials) {
       if (ci_high == 1.0) {
-        printf("PASS: %s, the upper end is exactly 1\n",
-          wilson_edge_answers[i].case_name);
+        printf("PASS: %s, the upper end is exactly 1\n", wilson_edge_answers[i].case_name);
       } else {
-        printf("FAIL: %s, the upper end (expected exactly 1, got %.17g)\n",
-          wilson_edge_answers[i].case_name, ci_high);
+        printf("FAIL: %s, the upper end (expected exactly 1, got %.17g)\n", wilson_edge_answers[i].case_name, ci_high);
         failures++;
       }
     } else {
@@ -848,8 +802,7 @@ static int check_wilson_refusals(void) {
   if (status == 1) {
     printf("PASS: more successes than trials\n");
   } else {
-    printf("FAIL: more successes than trials (expected refusal, got %d)\n",
-      status);
+    printf("FAIL: more successes than trials (expected refusal, got %d)\n", status);
     failures++;
   }
 

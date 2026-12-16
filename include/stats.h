@@ -86,8 +86,7 @@ size_t stats_combinations(size_t n, size_t k);
  * variables. The Philosophical Magazine, 50 (302), 157-175.
  * @see https://en.wikipedia.org/wiki/Pearson%27s_chi-squared_test
  */
-double stats_chi_square(const double *observed, const double *expected,
-  size_t count);
+double stats_chi_square(const double *observed, const double *expected, size_t count);
 
 /**
  * Holm's procedure over a family of tests' p-values: the Holm-adjusted
@@ -130,8 +129,7 @@ double stats_chi_square(const double *observed, const double *expected,
  * procedure. Scandinavian Journal of Statistics, 6 (2), 65-70.
  * @see https://en.wikipedia.org/wiki/Holm%E2%80%93Bonferroni_method
  */
-int stats_holm_adjust(const double *p_values, double *adjusted_out,
-  size_t count);
+int stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count);
 
 /**
  * The Wilson score interval of a binomial proportion at 95% confidence.
@@ -173,7 +171,6 @@ int stats_holm_adjust(const double *p_values, double *adjusted_out,
  * Association, 22 (158), 209-212.
  * @see https://en.wikipedia.org/wiki/Binomial_proportion_confidence_interval
  */
-int stats_wilson_interval(size_t successes, size_t trials,
-  double *ci_low_out, double *ci_high_out);
+int stats_wilson_interval(size_t successes, size_t trials, double *ci_low_out, double *ci_high_out);
 
 #endif /* STATS_H */
