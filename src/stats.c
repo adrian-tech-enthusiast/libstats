@@ -85,8 +85,7 @@ size_t stats_combinations(size_t n, size_t k) {
 }
 
 /** {@inheritdoc} */
-double stats_chi_square(const double *observed, const double *expected,
-  size_t count) {
+double stats_chi_square(const double *observed, const double *expected, size_t count) {
   // No bins: the empty sum, 0, whatever the arrays.
   if (count == 0) {
     return 0.0;
@@ -158,8 +157,7 @@ double stats_chi_square(const double *observed, const double *expected,
 }
 
 /** {@inheritdoc} */
-int stats_holm_adjust(const double *p_values, double *adjusted_out,
-  size_t count) {
+int stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count) {
   // No tests: nothing to adjust, nothing written, success.
   if (count == 0) {
     return 0;
@@ -167,16 +165,14 @@ int stats_holm_adjust(const double *p_values, double *adjusted_out,
 
   // With nowhere to write the result, there is nothing to do but refuse.
   if (adjusted_out == NULL) {
-    fprintf(stderr, "Error: stats_holm_adjust has nowhere to write the "
-      "adjusted p-values.\n");
+    fprintf(stderr, "Error: stats_holm_adjust has nowhere to write the adjusted p-values.\n");
     return 1;
   }
 
   // A NULL array with tests to read is a caller's bug, not an empty
   // adjustment, so refuse it.
   if (p_values == NULL) {
-    fprintf(stderr, "Error: stats_holm_adjust has a NULL array with %zu "
-      "tests to adjust.\n", count);
+    fprintf(stderr, "Error: stats_holm_adjust has a NULL array with %zu tests to adjust.\n", count);
     return 1;
   }
 
@@ -187,8 +183,7 @@ int stats_holm_adjust(const double *p_values, double *adjusted_out,
     double p_value = p_values[i];
     if (!((p_value >= 0.0) && (p_value <= 1.0))) {
       fprintf(stderr, "Error: stats_holm_adjust refuses the p-value %.17g "
-        "at index %zu: a p-value is inside [0, 1] and finite.\n",
-        p_value, i);
+        "at index %zu: a p-value is inside [0, 1] and finite.\n", p_value, i);
       return 1;
     }
   }
@@ -251,26 +246,22 @@ int stats_holm_adjust(const double *p_values, double *adjusted_out,
 #define WILSON_Z_95 1.959963984540054
 
 /** {@inheritdoc} */
-int stats_wilson_interval(size_t successes, size_t trials,
-  double *ci_low_out, double *ci_high_out) {
+int stats_wilson_interval(size_t successes, size_t trials, double *ci_low_out, double *ci_high_out) {
   // With nowhere to write the result, there is nothing to do but refuse.
   if ((ci_low_out == NULL) || (ci_high_out == NULL)) {
-    fprintf(stderr, "Error: stats_wilson_interval has nowhere to write the "
-      "interval.\n");
+    fprintf(stderr, "Error: stats_wilson_interval has nowhere to write the interval.\n");
     return 1;
   }
 
   // No trials leaves the proportion undefined, and the interval with it.
   if (trials == 0) {
-    fprintf(stderr, "Error: stats_wilson_interval has no trials: the "
-      "interval is undefined.\n");
+    fprintf(stderr, "Error: stats_wilson_interval has no trials: the interval is undefined.\n");
     return 1;
   }
 
   // More successes than trials is not a count.
   if (successes > trials) {
-    fprintf(stderr, "Error: stats_wilson_interval has %zu successes in %zu "
-      "trials.\n", successes, trials);
+    fprintf(stderr, "Error: stats_wilson_interval has %zu successes in %zu trials.\n", successes, trials);
     return 1;
   }
 
