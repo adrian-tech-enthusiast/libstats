@@ -802,6 +802,24 @@ static int check_wilson_known_answers(void) {
   return failures;
 }
 
+// Whether the Wilson interval's ends left [0, 1], the clamp's
+// guarantee: either end below 0 or above 1.
+//
+// Parameters:
+//   double ci_low
+//     The interval's lower end.
+//   double ci_high
+//     The interval's upper end.
+//
+// Return value:
+//   1 when either end is below 0 or above 1, otherwise 0.
+static int wilson_ends_outside_unit_interval(double ci_low, double ci_high) {
+  if ((ci_low < 0.0) || (ci_low > 1.0) || (ci_high < 0.0) || (ci_high > 1.0)) {
+    return 1;
+  }
+  return 0;
+}
+
 // Check the Wilson edge answers: each interval's ends must stay inside
 // [0, 1], the clamp's guarantee; the edge end — the lower end with no
 // successes, the upper end with all the successes — must be exactly 0
@@ -827,7 +845,7 @@ static int check_wilson_edges(void) {
     }
 
     // The clamp's guarantee: both ends stay inside [0, 1], exactly.
-    if ((ci_low < 0.0) || (ci_low > 1.0) || (ci_high < 0.0) || (ci_high > 1.0)) {
+    if (wilson_ends_outside_unit_interval(ci_low, ci_high)) {
       printf("FAIL: %s, the ends leave [0, 1] (got %.17g and %.17g)\n", wilson_edge_answers[i].case_name, ci_low, ci_high);
       failures++;
       continue;

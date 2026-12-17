@@ -84,6 +84,24 @@ size_t stats_combinations(size_t n, size_t k) {
   return result;
 }
 
+// Whether a bin's counts are invalid for the chi-square statistic: a
+// count below 0 is not a count, and a non-finite count is not a number
+// the statistic can use, so either count below 0 or not finite makes
+// the bin invalid.
+//
+// Arguments:
+//   observed_count - the bin's observed count.
+//   expected_count - the bin's expected count.
+//
+// Return value:
+//   1 when either count is below 0 or not finite, otherwise 0.
+static int chi_square_bin_has_invalid_counts(double observed_count, double expected_count) {
+  if ((!isfinite(observed_count)) || (observed_count < 0.0) || (!isfinite(expected_count)) || (expected_count < 0.0)) {
+    return 1;
+  }
+  return 0;
+}
+
 /** {@inheritdoc} */
 double stats_chi_square(const double *observed, const double *expected, size_t count) {
   // No bins: the empty sum, 0, whatever the arrays.
@@ -117,7 +135,7 @@ double stats_chi_square(const double *observed, const double *expected, size_t c
 
     // A count below 0 is not a count, and a non-finite count is not a
     // number the statistic can use: flag the bin as invalid and go on.
-    if ((!isfinite(observed_count)) || (observed_count < 0.0) || (!isfinite(expected_count)) || (expected_count < 0.0)) {
+    if (chi_square_bin_has_invalid_counts(observed_count, expected_count)) {
       invalid_bin = 1;
       continue;
     }
@@ -243,6 +261,85 @@ int stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count
 // interval tables cite.
 #define WILSON_Z_95 1.959963984540054
 
+// The Wilson interval's center, the formula's first part (Wilson 1927):
+//   center = (p + z²/(2n)) / (1 + z²/n)
+// with p the observed proportion k/n, n the trials and z the 95% normal
+// quantile, WILSON_Z_95.
+//
+// Arguments:
+//   proportion - the observed proportion, k/n.
+//   trials_as_double - the number of trials, n, as a double.
+//
+// Return value:
+//   The center.
+static double wilson_center(double proportion, double trials_as_double) {
+  // The z² over n and the formula's denominator, 1 + z²/n.
+  double z_squared = WILSON_Z_95 * WILSON_Z_95;
+  double z_squared_over_n = z_squared / trials_as_double;
+  double denominator = 1.0 + z_squared_over_n;
+
+  // The center: the proportion plus half of z²/n, over the denominator.
+  double z_squared_over_2n = z_squared_over_n / 2.0;
+  double center_numerator = proportion + z_squared_over_2n;
+  double center = center_numerator / denominator;
+  return center;
+}
+
+// The Wilson interval's half-width, the formula's second part (Wilson
+// 1927):
+//   half-width = (z / (1 + z²/n)) · sqrt(p(1 − p)/n + z²/(4n²))
+// with p the observed proportion k/n, n the trials and z the 95% normal
+// quantile, WILSON_Z_95.
+//
+// Arguments:
+//   proportion - the observed proportion, k/n.
+//   trials_as_double - the number of trials, n, as a double.
+//
+// Return value:
+//   The half-width.
+static double wilson_half_width(double proportion, double trials_as_double) {
+  // The z² over n and the formula's denominator, 1 + z²/n.
+  double z_squared = WILSON_Z_95 * WILSON_Z_95;
+  double z_squared_over_n = z_squared / trials_as_double;
+  double denominator = 1.0 + z_squared_over_n;
+
+  // The variance term, p(1 − p)/n, then z²/(4n²): their sum is the
+  // square root's inside.
+  double complement = 1.0 - proportion;
+  double variance_numerator = proportion * complement;
+  double variance_term = variance_numerator / trials_as_double;
+  double n_squared = trials_as_double * trials_as_double;
+  double four_n_squared = 4.0 * n_squared;
+  double z_squared_over_4n_squared = z_squared / four_n_squared;
+  double inside_root = variance_term + z_squared_over_4n_squared;
+
+  // The half-width: z over the denominator, times the root of the sum.
+  double root = sqrt(inside_root);
+  double z_over_denominator = WILSON_Z_95 / denominator;
+  double half_width = z_over_denominator * root;
+  return half_width;
+}
+
+// The clamp of one Wilson end to [0, 1]: the interval of a proportion
+// lies inside [0, 1], and at the edges the formula's own ends are 0 and
+// 1 up to rounding, a last bit outside; the clamp keeps the end exactly
+// inside the range.
+//
+// Arguments:
+//   value - the interval's end.
+//
+// Return value:
+//   The end: 0 when below 0, 1 when above 1, itself otherwise.
+static double wilson_clamp_to_unit_interval(double value) {
+  if (value < 0.0) {
+    return 0.0;
+  }
+  if (value > 1.0) {
+    return 1.0;
+  }
+  return value;
+}
+
 /** {@inheritdoc} */
 int stats_wilson_interval(size_t successes, size_t trials, double *ci_low_out, double *ci_high_out) {
   // With nowhere to write the result, there is nothing to do but refuse.
@@ -263,60 +360,26 @@ int stats_wilson_interval(size_t successes, size_t trials, double *ci_low_out, d
     return 1;
   }
 
-  // The Wilson score interval (Wilson 1927), one named step per part of
-  // the formula:
-  //   center = (p + z²/(2n)) / (1 + z²/n)
-  //   half-width = (z / (1 + z²/n)) · sqrt(p(1 − p)/n + z²/(4n²))
-  // with p the observed proportion k/n; the interval is center ±
-  // half-width, both ends clamped to [0, 1].
+  // The Wilson score interval (Wilson 1927): the observed proportion
+  // k/n, then the formula's center and half-width, each in its own
+  // helper; the interval is center ± half-width, both ends clamped to
+  // [0, 1].
   double trials_as_double = (double) trials;
 
   // The observed proportion, k/n.
   double proportion = (double) successes / trials_as_double;
 
-  // The z² over n and the formula's denominator, 1 + z²/n.
-  double z_squared = WILSON_Z_95 * WILSON_Z_95;
-  double z_squared_over_n = z_squared / trials_as_double;
-  double denominator = 1.0 + z_squared_over_n;
-
-  // The center: the proportion plus half of z²/n, over the denominator.
-  double z_squared_over_2n = z_squared_over_n / 2.0;
-  double center_numerator = proportion + z_squared_over_2n;
-  double center = center_numerator / denominator;
-
-  // The half-width: z over the denominator, times the square root of
-  // the variance term p(1 − p)/n plus z²/(4n²).
-  double complement = 1.0 - proportion;
-  double variance_numerator = proportion * complement;
-  double variance_term = variance_numerator / trials_as_double;
-  double n_squared = trials_as_double * trials_as_double;
-  double four_n_squared = 4.0 * n_squared;
-  double z_squared_over_4n_squared = z_squared / four_n_squared;
-  double inside_root = variance_term + z_squared_over_4n_squared;
-  double root = sqrt(inside_root);
-  double z_over_denominator = WILSON_Z_95 / denominator;
-  double half_width = z_over_denominator * root;
+  // The formula's two parts.
+  double center = wilson_center(proportion, trials_as_double);
+  double half_width = wilson_half_width(proportion, trials_as_double);
 
   // The interval's ends: the center minus and plus the half-width.
   double ci_low = center - half_width;
   double ci_high = center + half_width;
 
-  // The clamp to [0, 1]: the interval of a proportion lies inside
-  // [0, 1], and at the edges the formula's own ends are 0 and 1 up to
-  // rounding, a last bit outside; the clamp keeps both ends exactly
-  // inside the range.
-  if (ci_low < 0.0) {
-    ci_low = 0.0;
-  }
-  if (ci_low > 1.0) {
-    ci_low = 1.0;
-  }
-  if (ci_high < 0.0) {
-    ci_high = 0.0;
-  }
-  if (ci_high > 1.0) {
-    ci_high = 1.0;
-  }
+  // The clamp to [0, 1], one end at a time.
+  ci_low = wilson_clamp_to_unit_interval(ci_low);
+  ci_high = wilson_clamp_to_unit_interval(ci_high);
 
   // The edges' exact ends: with no successes the lower end is 0, and
   // with all the successes the upper end is 1. These are the formula's
