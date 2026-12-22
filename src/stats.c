@@ -296,9 +296,11 @@ int stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count
   return 0;
 }
 
-// The z of the Wilson interval's 95% confidence: the standard normal's
-// two-sided 97.5% quantile, 1.959963984540054, the value the 95%
-// interval tables cite.
+/**
+ * The z of the Wilson interval's 95% confidence: the standard normal's
+ * two-sided 97.5% quantile, 1.959963984540054, the value the 95%
+ * interval tables cite.
+ */
 #define WILSON_Z_95 1.959963984540054
 
 /**
