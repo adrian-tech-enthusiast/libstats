@@ -173,4 +173,4 @@ int stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count
  */
 int stats_wilson_interval(size_t successes, size_t trials, double *ci_low_out, double *ci_high_out);
 
-#endif /* STATS_H */
+#endif // STATS_H

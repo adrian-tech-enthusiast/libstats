@@ -284,14 +284,15 @@ static const struct wilson_containment_case wilson_containment_cases[] = {
 // The counts of the table above.
 static const size_t wilson_containment_case_count = sizeof(wilson_containment_cases) / sizeof(wilson_containment_cases[0]);
 
-// Check the known answers: each C(n, k) must match its expected count
-// exactly.
-//
-// Outputs:
-//   One PASS or FAIL line per row.
-//
-// Return value:
-//   0 when every row passed, otherwise 1.
+/**
+ * Check the known answers: each C(n, k) must match its expected count
+ * exactly.
+ *
+ * Prints one PASS or FAIL line per row.
+ *
+ * @return int
+ *   0 when every row passed, otherwise 1.
+ */
 static int check_combination_known_answers(void) {
   int failures = 0;
   for (size_t i = 0; i < combination_answer_count; i++) {
@@ -311,16 +312,17 @@ static int check_combination_known_answers(void) {
   return failures;
 }
 
-// Check the overflow boundary: C(66, 33), the largest central binomial
-// coefficient that fits in size_t, must be exact, and C(68, 34), the
-// next, does not fit and gives 0 — the documented meaning of 0 besides
-// k > n.
-//
-// Outputs:
-//   One PASS or FAIL line per case.
-//
-// Return value:
-//   0 when every check passed, otherwise 1.
+/**
+ * Check the overflow boundary: C(66, 33), the largest central binomial
+ * coefficient that fits in size_t, must be exact, and C(68, 34), the
+ * next, does not fit and gives 0 — the documented meaning of 0 besides
+ * k > n.
+ *
+ * Prints one PASS or FAIL line per case.
+ *
+ * @return int
+ *   0 when every check passed, otherwise 1.
+ */
 static int check_combination_overflow(void) {
   int failures = 0;
 
@@ -345,15 +347,16 @@ static int check_combination_overflow(void) {
   return failures;
 }
 
-// Check the Pascal identity C(n, k) = C(n − 1, k − 1) + C(n − 1, k) over
-// the small n: every row of the triangle must be the sum of the two
-// above it.
-//
-// Outputs:
-//   One PASS or FAIL line.
-//
-// Return value:
-//   0 when the check passed, otherwise 1.
+/**
+ * Check the Pascal identity C(n, k) = C(n − 1, k − 1) + C(n − 1, k) over
+ * the small n: every row of the triangle must be the sum of the two
+ * above it.
+ *
+ * Prints one PASS or FAIL line.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
 static int check_pascal_identity(void) {
   size_t mismatches = 0;
   for (size_t n = 1; n <= SMALL_N; n++) {
@@ -375,15 +378,16 @@ static int check_pascal_identity(void) {
   return 1;
 }
 
-// Check the symmetry C(n, k) = C(n, n − k) over the small n: the
-// incremental product must give the same value whichever end of the
-// triangle it climbs.
-//
-// Outputs:
-//   One PASS or FAIL line.
-//
-// Return value:
-//   0 when the check passed, otherwise 1.
+/**
+ * Check the symmetry C(n, k) = C(n, n − k) over the small n: the
+ * incremental product must give the same value whichever end of the
+ * triangle it climbs.
+ *
+ * Prints one PASS or FAIL line.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
 static int check_symmetry(void) {
   size_t mismatches = 0;
   for (size_t n = 0; n <= SMALL_N; n++) {
@@ -403,14 +407,15 @@ static int check_symmetry(void) {
   return 1;
 }
 
-// Check the chi-square known answers: each statistic must match its
-// hand-computed value exactly.
-//
-// Outputs:
-//   One PASS or FAIL line per row.
-//
-// Return value:
-//   0 when every row passed, otherwise 1.
+/**
+ * Check the chi-square known answers: each statistic must match its
+ * hand-computed value exactly.
+ *
+ * Prints one PASS or FAIL line per row.
+ *
+ * @return int
+ *   0 when every row passed, otherwise 1.
+ */
 static int check_chi_square_known_answers(void) {
   int failures = 0;
   for (size_t i = 0; i < chi_square_answer_count; i++) {
@@ -427,14 +432,15 @@ static int check_chi_square_known_answers(void) {
   return failures;
 }
 
-// Check the empty case: count 0 gives the empty sum, 0, whatever the
-// arrays.
-//
-// Outputs:
-//   One PASS or FAIL line.
-//
-// Return value:
-//   0 when the check passed, otherwise 1.
+/**
+ * Check the empty case: count 0 gives the empty sum, 0, whatever the
+ * arrays.
+ *
+ * Prints one PASS or FAIL line.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
 static int check_chi_square_empty(void) {
   // The empty sum, with and without arrays.
   static const double counts[] = {1.0};
@@ -448,17 +454,18 @@ static int check_chi_square_empty(void) {
   return 1;
 }
 
-// Check the invalid-input cases: each must give NAN, never the perfect
-// fit's 0, so a caller's bug cannot read as a valid result: a NULL
-// array with bins to read, a negative count, a non-finite count, in
-// either array, and an empty bin that must not hide an invalid count, in
-// either order.
-//
-// Outputs:
-//   One PASS or FAIL line per case.
-//
-// Return value:
-//   0 when every check passed, otherwise 1.
+/**
+ * Check the invalid-input cases: each must give NAN, never the perfect
+ * fit's 0, so a caller's bug cannot read as a valid result: a NULL
+ * array with bins to read, a negative count, a non-finite count, in
+ * either array, and an empty bin that must not hide an invalid count, in
+ * either order.
+ *
+ * Prints one PASS or FAIL line per case.
+ *
+ * @return int
+ *   0 when every check passed, otherwise 1.
+ */
 static int check_chi_square_invalid(void) {
   int failures = 0;
 
@@ -522,16 +529,17 @@ static int check_chi_square_invalid(void) {
   return failures;
 }
 
-// Check the expectation-zero case the formula's limit: a bin with an
-// expected count of 0 and an observed count above 0 gives INFINITY. (The
-// matching bin with an observed count of 0 is in the known-answer table,
-// where it contributes 0.)
-//
-// Outputs:
-//   One PASS or FAIL line.
-//
-// Return value:
-//   0 when the check passed, otherwise 1.
+/**
+ * Check the expectation-zero case the formula's limit: a bin with an
+ * expected count of 0 and an observed count above 0 gives INFINITY. (The
+ * matching bin with an observed count of 0 is in the known-answer table,
+ * where it contributes 0.)
+ *
+ * Prints one PASS or FAIL line.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
 static int check_chi_square_zero_expected(void) {
   static const double observed[] = {3.0, 1.0};
   static const double expected[] = {0.0, 4.0};
@@ -545,15 +553,16 @@ static int check_chi_square_zero_expected(void) {
   return 1;
 }
 
-// Check the Holm known answers: each row's adjusted p-values must match
-// their hand-computed values exactly — every value is dyadic and its
-// products exact in binary.
-//
-// Outputs:
-//   One PASS or FAIL line per row.
-//
-// Return value:
-//   0 when every row passed, otherwise 1.
+/**
+ * Check the Holm known answers: each row's adjusted p-values must match
+ * their hand-computed values exactly — every value is dyadic and its
+ * products exact in binary.
+ *
+ * Prints one PASS or FAIL line per row.
+ *
+ * @return int
+ *   0 when every row passed, otherwise 1.
+ */
 static int check_holm_known_answers(void) {
   int failures = 0;
   for (size_t i = 0; i < holm_answer_count; i++) {
@@ -581,15 +590,16 @@ static int check_holm_known_answers(void) {
   return failures;
 }
 
-// Check the Holm refusals: a p-value outside [0, 1] or NaN, a NULL array
-// with a test to adjust, and a NULL output with a test to adjust. Each
-// must return 1.
-//
-// Outputs:
-//   One PASS or FAIL line per case.
-//
-// Return value:
-//   0 when every case was refused, otherwise 1.
+/**
+ * Check the Holm refusals: a p-value outside [0, 1] or NaN, a NULL array
+ * with a test to adjust, and a NULL output with a test to adjust. Each
+ * must return 1.
+ *
+ * Prints one PASS or FAIL line per case.
+ *
+ * @return int
+ *   0 when every case was refused, otherwise 1.
+ */
 static int check_holm_refusals(void) {
   int failures = 0;
   int status = 0;
@@ -629,14 +639,15 @@ static int check_holm_refusals(void) {
   return failures;
 }
 
-// Check the empty case: count 0 gives nothing to do, with success, also
-// with NULL arrays — there are no tests to adjust and nothing to write.
-//
-// Outputs:
-//   One PASS or FAIL line per case.
-//
-// Return value:
-//   0 when every case passed, otherwise 1.
+/**
+ * Check the empty case: count 0 gives nothing to do, with success, also
+ * with NULL arrays — there are no tests to adjust and nothing to write.
+ *
+ * Prints one PASS or FAIL line per case.
+ *
+ * @return int
+ *   0 when every case passed, otherwise 1.
+ */
 static int check_holm_empty(void) {
   int failures = 0;
 
@@ -661,18 +672,75 @@ static int check_holm_empty(void) {
   return failures;
 }
 
-// Check the Holm bounds and order over every known-answer row: each
-// adjusted p-value must be at least its own raw p-value and at most 1,
-// and the order must hold — when one raw p-value is at most another, its
-// adjusted value is at most the other's. Every value in the table is
-// exact in binary, so every comparison here is exact.
-//
-// Outputs:
-//   One PASS line per row, and one FAIL line per violated bound or per
-//   out-of-order pair.
-//
-// Return value:
-//   0 when every row passed, otherwise 1.
+/**
+ * Count the adjusted p-values of a row below their raw value or above 1.
+ *
+ * Prints one FAIL line per violated bound. The comparisons are exact.
+ *
+ * @param const struct holm_answer *row
+ *   The row with the raw p-values.
+ * @param const double *adjusted
+ *   The adjusted p-values of the row.
+ *
+ * @return int
+ *   The number of violated bounds.
+ */
+static int count_holm_bound_failures(const struct holm_answer *row, const double *adjusted) {
+  int failures = 0;
+  for (size_t j = 0; j < row->count; j++) {
+    if (adjusted[j] < row->p_values[j]) {
+      printf("FAIL: %s, p-value %zu adjusted below its raw value (raw %.17g, adjusted %.17g)\n", row->case_name, j, row->p_values[j], adjusted[j]);
+      failures++;
+    }
+    if (adjusted[j] > 1.0) {
+      printf("FAIL: %s, p-value %zu adjusted above 1 (adjusted %.17g)\n", row->case_name, j, adjusted[j]);
+      failures++;
+    }
+  }
+  return failures;
+}
+
+/**
+ * Count the pairs of a row whose adjusted p-values are out of order.
+ *
+ * A raw p-value at most another's must have an adjusted value at most the
+ * other's. Prints one FAIL line per pair that breaks the order.
+ *
+ * @param const struct holm_answer *row
+ *   The row with the raw p-values.
+ * @param const double *adjusted
+ *   The adjusted p-values of the row.
+ *
+ * @return int
+ *   The number of pairs out of order.
+ */
+static int count_holm_order_failures(const struct holm_answer *row, const double *adjusted) {
+  int failures = 0;
+  const double *p_values = row->p_values;
+  for (size_t j = 0; j < row->count; j++) {
+    for (size_t k = 0; k < row->count; k++) {
+      if ((p_values[j] <= p_values[k]) && (adjusted[j] > adjusted[k])) {
+        printf("FAIL: %s, p-values %zu and %zu out of order (raw %.17g and %.17g, adjusted %.17g and %.17g)\n", row->case_name, j, k, p_values[j], p_values[k], adjusted[j], adjusted[k]);
+        failures++;
+      }
+    }
+  }
+  return failures;
+}
+
+/**
+ * Check the Holm bounds and order over every known-answer row: each
+ * adjusted p-value must be at least its own raw p-value and at most 1,
+ * and the order must hold — when one raw p-value is at most another, its
+ * adjusted value is at most the other's. Every value in the table is
+ * exact in binary, so every comparison here is exact.
+ *
+ * Prints one PASS line per row, and one FAIL line per violated bound or per
+ * out-of-order pair.
+ *
+ * @return int
+ *   0 when every row passed, otherwise 1.
+ */
 static int check_holm_bounds_and_order(void) {
   int failures = 0;
   for (size_t i = 0; i < holm_answer_count; i++) {
@@ -685,35 +753,10 @@ static int check_holm_bounds_and_order(void) {
       continue;
     }
 
-    // The violations of this row; the row passes only when there are
-    // none.
-    int row_failures = 0;
-
-    // The bounds: each adjusted p-value at least its own raw p-value and
-    // at most 1, the comparisons exact.
-    for (size_t j = 0; j < holm_answers[i].count; j++) {
-      double p_value = p_values[j];
-      if (adjusted[j] < p_value) {
-        printf("FAIL: %s, p-value %zu adjusted below its raw value (raw %.17g, adjusted %.17g)\n", holm_answers[i].case_name, j, p_values[j], adjusted[j]);
-        row_failures++;
-      }
-      if (adjusted[j] > 1.0) {
-        printf("FAIL: %s, p-value %zu adjusted above 1 (adjusted %.17g)\n", holm_answers[i].case_name, j, adjusted[j]);
-        row_failures++;
-      }
-    }
-
-    // The order: a raw p-value at most another's carries an adjusted
-    // value at most the other's.
-    for (size_t j = 0; j < holm_answers[i].count; j++) {
-      for (size_t k = 0; k < holm_answers[i].count; k++) {
-        if ((p_values[j] <= p_values[k]) && (adjusted[j] > adjusted[k])) {
-          printf("FAIL: %s, p-values %zu and %zu out of order (raw %.17g and %.17g, adjusted %.17g and %.17g)\n", holm_answers[i].case_name, j, k, p_values[j], p_values[k], adjusted[j], adjusted[k]);
-          row_failures++;
-        }
-      }
-    }
-
+    // The violations of this row; the row passes only when there are none.
+    int bound_failures = count_holm_bound_failures(&holm_answers[i], adjusted);
+    int order_failures = count_holm_order_failures(&holm_answers[i], adjusted);
+    int row_failures = bound_failures + order_failures;
     if (row_failures == 0) {
       printf("PASS: %s, bounds and order\n", holm_answers[i].case_name);
     } else {
@@ -723,22 +766,23 @@ static int check_holm_bounds_and_order(void) {
   return failures;
 }
 
-// Check one Wilson endpoint against its known answer within a relative
-// 1e-12: the value passes through sqrt, which may differ in the last
-// bit across computers. The known answer is never 0.
-//
-// Parameters:
-//   const char *case_name
-//     The case's name, printed on the PASS or FAIL line.
-//   const char *endpoint_name
-//     The endpoint's name, "lower end" or "upper end".
-//   double value
-//     The computed endpoint.
-//   double expected
-//     The known answer, never 0.
-//
-// Return value:
-//   0 when the check passed, otherwise 1.
+/**
+ * Check one Wilson endpoint against its known answer within a relative
+ * 1e-12: the value passes through sqrt, which may differ in the last
+ * bit across computers. The known answer is never 0.
+ *
+ * @param const char *case_name
+ *   The case's name, printed on the PASS or FAIL line.
+ * @param const char *endpoint_name
+ *   The endpoint's name, "lower end" or "upper end".
+ * @param double value
+ *   The computed endpoint.
+ * @param double expected
+ *   The known answer, never 0.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
 static int check_wilson_endpoint_relative(const char *case_name, const char *endpoint_name, double value, double expected) {
   double difference = value - expected;
   double tolerance = WILSON_RELATIVE_TOLERANCE * fabs(expected);
@@ -750,22 +794,23 @@ static int check_wilson_endpoint_relative(const char *case_name, const char *end
   return 1;
 }
 
-// Check one Wilson endpoint against its known answer within an absolute
-// 1e-12: the edge cases' known answers are exactly 0 and 1, which have
-// no relative scale.
-//
-// Parameters:
-//   const char *case_name
-//     The case's name, printed on the PASS or FAIL line.
-//   const char *endpoint_name
-//     The endpoint's name, "lower end" or "upper end".
-//   double value
-//     The computed endpoint.
-//   double expected
-//     The known answer.
-//
-// Return value:
-//   0 when the check passed, otherwise 1.
+/**
+ * Check one Wilson endpoint against its known answer within an absolute
+ * 1e-12: the edge cases' known answers are exactly 0 and 1, which have
+ * no relative scale.
+ *
+ * @param const char *case_name
+ *   The case's name, printed on the PASS or FAIL line.
+ * @param const char *endpoint_name
+ *   The endpoint's name, "lower end" or "upper end".
+ * @param double value
+ *   The computed endpoint.
+ * @param double expected
+ *   The known answer.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
 static int check_wilson_endpoint_absolute(const char *case_name, const char *endpoint_name, double value, double expected) {
   double difference = value - expected;
   if (fabs(difference) <= WILSON_ABSOLUTE_TOLERANCE) {
@@ -776,14 +821,15 @@ static int check_wilson_endpoint_absolute(const char *case_name, const char *end
   return 1;
 }
 
-// Check the Wilson known answers: each interval's ends must match their
-// references within the relative 1e-12.
-//
-// Outputs:
-//   One PASS or FAIL line per endpoint.
-//
-// Return value:
-//   0 when every check passed, otherwise 1.
+/**
+ * Check the Wilson known answers: each interval's ends must match their
+ * references within the relative 1e-12.
+ *
+ * Prints one PASS or FAIL line per endpoint.
+ *
+ * @return int
+ *   0 when every check passed, otherwise 1.
+ */
 static int check_wilson_known_answers(void) {
   int failures = 0;
   for (size_t i = 0; i < wilson_answer_count; i++) {
@@ -802,17 +848,18 @@ static int check_wilson_known_answers(void) {
   return failures;
 }
 
-// Whether the Wilson interval's ends left [0, 1], the clamp's
-// guarantee: either end below 0 or above 1.
-//
-// Parameters:
-//   double ci_low
-//     The interval's lower end.
-//   double ci_high
-//     The interval's upper end.
-//
-// Return value:
-//   1 when either end is below 0 or above 1, otherwise 0.
+/**
+ * Whether the Wilson interval's ends left [0, 1], the clamp's
+ * guarantee: either end below 0 or above 1.
+ *
+ * @param double ci_low
+ *   The interval's lower end.
+ * @param double ci_high
+ *   The interval's upper end.
+ *
+ * @return int
+ *   1 when either end is below 0 or above 1, otherwise 0.
+ */
 static int wilson_ends_outside_unit_interval(double ci_low, double ci_high) {
   if ((ci_low < 0.0) || (ci_low > 1.0) || (ci_high < 0.0) || (ci_high > 1.0)) {
     return 1;
@@ -820,18 +867,19 @@ static int wilson_ends_outside_unit_interval(double ci_low, double ci_high) {
   return 0;
 }
 
-// Check the Wilson edge answers: each interval's ends must stay inside
-// [0, 1], the clamp's guarantee; the edge end — the lower end with no
-// successes, the upper end with all the successes — must be exactly 0
-// or exactly 1, the formula's own exact values there, asserted with no
-// tolerance; and the other end must match its reference within the
-// absolute 1e-12.
-//
-// Outputs:
-//   One PASS or FAIL line per endpoint.
-//
-// Return value:
-//   0 when every check passed, otherwise 1.
+/**
+ * Check the Wilson edge answers: each interval's ends must stay inside
+ * [0, 1], the clamp's guarantee; the edge end — the lower end with no
+ * successes, the upper end with all the successes — must be exactly 0
+ * or exactly 1, the formula's own exact values there, asserted with no
+ * tolerance; and the other end must match its reference within the
+ * absolute 1e-12.
+ *
+ * Prints one PASS or FAIL line per endpoint.
+ *
+ * @return int
+ *   0 when every check passed, otherwise 1.
+ */
 static int check_wilson_edges(void) {
   int failures = 0;
   for (size_t i = 0; i < wilson_edge_answer_count; i++) {
@@ -879,14 +927,15 @@ static int check_wilson_edges(void) {
   return failures;
 }
 
-// Check the Wilson refusals: no trials, more successes than trials, and
-// a NULL output. Each must return 1.
-//
-// Outputs:
-//   One PASS or FAIL line per case.
-//
-// Return value:
-//   0 when every case was refused, otherwise 1.
+/**
+ * Check the Wilson refusals: no trials, more successes than trials, and
+ * a NULL output. Each must return 1.
+ *
+ * Prints one PASS or FAIL line per case.
+ *
+ * @return int
+ *   0 when every case was refused, otherwise 1.
+ */
 static int check_wilson_refusals(void) {
   int failures = 0;
   double ci_low = 0.0;
@@ -931,17 +980,18 @@ static int check_wilson_refusals(void) {
   return failures;
 }
 
-// Check the Wilson symmetry: the interval of k successes in n trials
-// mirrors the interval of n − k around 0.5 — its lower end equals
-// 1 minus the mirrored pair's upper end, and its upper end 1 minus the
-// mirrored pair's lower end — within the absolute 1e-12, the ends having
-// passed through sqrt.
-//
-// Outputs:
-//   One PASS or FAIL line per pair.
-//
-// Return value:
-//   0 when every pair passed, otherwise 1.
+/**
+ * Check the Wilson symmetry: the interval of k successes in n trials
+ * mirrors the interval of n − k around 0.5 — its lower end equals
+ * 1 minus the mirrored pair's upper end, and its upper end 1 minus the
+ * mirrored pair's lower end — within the absolute 1e-12, the ends having
+ * passed through sqrt.
+ *
+ * Prints one PASS or FAIL line per pair.
+ *
+ * @return int
+ *   0 when every pair passed, otherwise 1.
+ */
 static int check_wilson_symmetry(void) {
   int failures = 0;
   for (size_t i = 0; i < wilson_symmetry_case_count; i++) {
@@ -988,15 +1038,16 @@ static int check_wilson_symmetry(void) {
   return failures;
 }
 
-// Check the Wilson containment: the interval holds the observed
-// proportion k/n, within the absolute 1e-12, at a low, a middle and a
-// high proportion.
-//
-// Outputs:
-//   One PASS or FAIL line per case.
-//
-// Return value:
-//   0 when every case passed, otherwise 1.
+/**
+ * Check the Wilson containment: the interval holds the observed
+ * proportion k/n, within the absolute 1e-12, at a low, a middle and a
+ * high proportion.
+ *
+ * Prints one PASS or FAIL line per case.
+ *
+ * @return int
+ *   0 when every case passed, otherwise 1.
+ */
 static int check_wilson_containment(void) {
   int failures = 0;
   for (size_t i = 0; i < wilson_containment_case_count; i++) {
@@ -1013,8 +1064,8 @@ static int check_wilson_containment(void) {
     }
 
     // The observed proportion, k/n.
-    double trials_as_double = (double) trials;
-    double proportion = (double) successes / trials_as_double;
+    double trials_as_double = (double)trials;
+    double proportion = (double)successes / trials_as_double;
 
     // The containment: the proportion inside the interval widened by the
     // absolute 1e-12 on either side.
@@ -1030,15 +1081,16 @@ static int check_wilson_containment(void) {
   return failures;
 }
 
-// Check the Wilson narrowing: at the same proportion, more trials give a
-// narrower interval — the width at 50 of 100 is below the width at 25 of
-// 50, strictly.
-//
-// Outputs:
-//   One PASS or FAIL line.
-//
-// Return value:
-//   0 when the check passed, otherwise 1.
+/**
+ * Check the Wilson narrowing: at the same proportion, more trials give a
+ * narrower interval — the width at 50 of 100 is below the width at 25 of
+ * 50, strictly.
+ *
+ * Prints one PASS or FAIL line.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
 static int check_wilson_narrowing(void) {
   // The interval at 50 of 100, then at 25 of 50: the same proportion of
   // a half, twice the trials.

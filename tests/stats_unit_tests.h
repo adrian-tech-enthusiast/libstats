@@ -14,4 +14,4 @@
  */
 int run_stats_unit_tests(void);
 
-#endif /* STATS_UNIT_TESTS_H */
+#endif // STATS_UNIT_TESTS_H
