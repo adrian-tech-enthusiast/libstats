@@ -1,8 +1,8 @@
 # libstats
 
 A C library with four functions for statistics: the number of combinations, the chi-square
-statistic, the Holm adjustment for several tests, and the Wilson interval. Each one gives the exact
-result or refuses the input.
+statistic, the Holm adjustment for several tests, and the Wilson interval. The number of
+combinations is exact. The other three calculate with `double`.
 
 ## Features
 
