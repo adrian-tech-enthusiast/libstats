@@ -23,43 +23,68 @@
 #include "../include/stats.h"
 #include "stats_unit_tests.h"
 
-// The upper bound of the small-n identity checks: n runs up to it.
+/**
+ * The upper bound of the small-n identity checks: n runs up to it.
+ */
 #define SMALL_N 13
 
-// The known answers of the combinatorics, with their sources: the large
-// values are the standard counts C(52, 5) = 2,598,960 (a poker hand from
-// 52 cards) and C(49, 6) = 13,983,816 (the number of 6-combinations of
-// 49 items), with C(43, 5) = 962,598 and C(43, 2) = 903, the number of
-// pairs of 43 items, beside them; the rest are small values read off
-// Pascal's triangle, including the edge values k = 0, k = n, C(0, 0)
-// and k > n.
+/**
+ * The known answers of the combinatorics, with their sources: the large
+ * values are the standard counts C(52, 5) = 2,598,960 (a poker hand from
+ * 52 cards) and C(49, 6) = 13,983,816 (the number of 6-combinations of
+ * 49 items), with C(43, 5) = 962,598 and C(43, 2) = 903, the number of
+ * pairs of 43 items, beside them; the rest are small values read off
+ * Pascal's triangle, including the edge values k = 0, k = n, C(0, 0)
+ * and k > n.
+ */
 struct combination_answer {
+  /**
+   * The number of items to choose from.
+   *
+   * @var size_t n.
+   */
   size_t n;
+
+  /**
+   * The number of items chosen.
+   *
+   * @var size_t k.
+   */
   size_t k;
+
+  /**
+   * The number of ways to choose them: C(n, k).
+   *
+   * @var size_t expected.
+   */
   size_t expected;
 };
 
 static const struct combination_answer combination_answers[] = {
-  { 43, 5, 962598 },
-  { 43, 2, 903 },
-  { 52, 5, 2598960 },
-  { 49, 6, 13983816 },
-  { 5, 2, 10 },
-  { 10, 3, 120 },
-  { 5, 0, 1 },
-  { 43, 43, 1 },
-  { 0, 0, 1 },
-  { 3, 5, 0 },
-  { 0, 3, 0 },
+  {43, 5, 962598},
+  {43, 2, 903},
+  {52, 5, 2598960},
+  {49, 6, 13983816},
+  {5, 2, 10},
+  {10, 3, 120},
+  {5, 0, 1},
+  {43, 43, 1},
+  {0, 0, 1},
+  {3, 5, 0},
+  {0, 3, 0},
 };
 
-// The counts of the table above.
+/**
+ * The counts of the table above.
+ */
 static const size_t combination_answer_count = sizeof(combination_answers) / sizeof(combination_answers[0]);
 
-// The counts of the chi-square known answers, hand-computed. Every
-// expected statistic is exact in binary — an integer, or a dyadic
-// fraction with a power-of-two denominator — so each term's division and
-// the sum are exact, and the test compares exactly.
+/**
+ * The counts of the chi-square known answers, hand-computed. Every
+ * expected statistic is exact in binary — an integer, or a dyadic
+ * fraction with a power-of-two denominator — so each term's division and
+ * the sum are exact, and the test compares exactly.
+ */
 static const double two_categories_observed[] = {6.0, 2.0};
 static const double two_categories_expected[] = {4.0, 4.0};
 static const double four_categories_observed[] = {7.0, 9.0, 8.0, 8.0};
@@ -73,38 +98,75 @@ static const double perfect_fit_expected[] = {5.0, 10.0, 15.0};
 static const double empty_category_observed[] = {0.0, 2.0};
 static const double empty_category_expected[] = {0.0, 2.0};
 
-// A known-answer row: the observed counts, the expected counts, their
-// number, the expected statistic and the case's name.
+/**
+ * A known-answer row: the observed counts, the expected counts, their
+ * number, the expected statistic and the case's name.
+ */
 struct chi_square_answer {
+  /**
+   * The observed counts, one per category.
+   *
+   * @var const double *observed.
+   */
   const double *observed;
+
+  /**
+   * The expected counts, in the same order.
+   *
+   * @var const double *expected.
+   */
   const double *expected;
+
+  /**
+   * The number of categories.
+   *
+   * @var size_t count.
+   */
   size_t count;
+
+  /**
+   * The chi-square statistic of these counts.
+   *
+   * @var double expected_statistic.
+   */
   double expected_statistic;
+
+  /**
+   * The case's name, for the test's output.
+   *
+   * @var const char *case_name.
+   */
   const char *case_name;
 };
 
-// The chi-square known answers: the hand-computed statistic of each pair
-// of count arrays.
+/**
+ * The chi-square known answers: the hand-computed statistic of each pair
+ * of count arrays.
+ */
 static const struct chi_square_answer chi_square_answers[] = {
-  { two_categories_observed, two_categories_expected, 2, 2.0, "two categories, symmetric deviations" },
-  { four_categories_observed, four_categories_expected, 4, 0.25, "four categories near uniform" },
-  { large_deviations_observed, large_deviations_expected, 2, 3.0, "two categories, large deviations" },
-  { one_bin_observed, one_bin_expected, 1, 5.0, "one bin" },
-  { perfect_fit_observed, perfect_fit_expected, 3, 0.0, "the perfect fit" },
-  { empty_category_observed, empty_category_expected, 2, 0.0, "an empty category with no observation" },
+  {two_categories_observed, two_categories_expected, 2, 2.0, "two categories, symmetric deviations"},
+  {four_categories_observed, four_categories_expected, 4, 0.25, "four categories near uniform"},
+  {large_deviations_observed, large_deviations_expected, 2, 3.0, "two categories, large deviations"},
+  {one_bin_observed, one_bin_expected, 1, 5.0, "one bin"},
+  {perfect_fit_observed, perfect_fit_expected, 3, 0.0, "the perfect fit"},
+  {empty_category_observed, empty_category_expected, 2, 0.0, "an empty category with no observation"},
 };
 
-// The counts of the table above.
+/**
+ * The counts of the table above.
+ */
 static const size_t chi_square_answer_count = sizeof(chi_square_answers) / sizeof(chi_square_answers[0]);
 
-// The known answers of Holm's procedure, hand-computed from Holm 1979's
-// sorted step-down, p~(i) = max over j ≤ i of (m − j + 1) · p(j), capped
-// at 1. Every p-value is dyadic — a power-of-two fraction — and the
-// multipliers are the small test counts, so every term and the largest
-// are exact in binary, and the test compares exactly. The rows carry
-// the ties, the cap at 1 and the kept order: in the reversed row the
-// smallest p-value sits last, so the output's order is the input's, not
-// the sorted one.
+/**
+ * The known answers of Holm's procedure, hand-computed from Holm 1979's
+ * sorted step-down, p~(i) = max over j ≤ i of (m − j + 1) · p(j), capped
+ * at 1. Every p-value is dyadic — a power-of-two fraction — and the
+ * multipliers are the small test counts, so every term and the largest
+ * are exact in binary, and the test compares exactly. The rows carry
+ * the ties, the cap at 1 and the kept order: in the reversed row the
+ * smallest p-value sits last, so the output's order is the input's, not
+ * the sorted one.
+ */
 static const double one_test_p_values[] = {0.25};
 static const double one_test_adjusted[] = {0.25};
 
@@ -138,150 +200,287 @@ static const double six_tests_adjusted[] = {0.1875, 0.75, 0.5, 0.3125, 0.75, 0.7
 static const double zero_p_values[] = {0.0, 0.5};
 static const double zero_adjusted[] = {0.0, 0.5};
 
-// A known-answer row: the tests' p-values, their number, the expected
-// adjusted p-values and the case's name.
+/**
+ * A known-answer row: the tests' p-values, their number, the expected
+ * adjusted p-values and the case's name.
+ */
 struct holm_answer {
+  /**
+   * The p-values to adjust.
+   *
+   * @var const double *p_values.
+   */
   const double *p_values;
+
+  /**
+   * The number of p-values.
+   *
+   * @var size_t count.
+   */
   size_t count;
+
+  /**
+   * The adjusted p-values, in the same order.
+   *
+   * @var const double *expected_adjusted.
+   */
   const double *expected_adjusted;
+
+  /**
+   * The case's name, for the test's output.
+   *
+   * @var const char *case_name.
+   */
   const char *case_name;
 };
 
-// The Holm known answers: the hand-computed adjusted p-values of each
-// row of p-values above.
+/**
+ * The Holm known answers: the hand-computed adjusted p-values of each
+ * row of p-values above.
+ */
 static const struct holm_answer holm_answers[] = {
-  { one_test_p_values, 1, one_test_adjusted, "a single test" },
-  { two_tests_p_values, 2, two_tests_adjusted, "two tests, the smallest first" },
-  { meeting_point_p_values, 2, meeting_point_adjusted, "two tests, the adjustments meeting" },
-  { three_step_p_values, 3, three_step_adjusted, "three tests, the running max over them" },
-  { equal_p_values, 3, equal_adjusted, "three equal p-values" },
-  { tie_among_p_values, 3, tie_adjusted, "a tie among them" },
-  { capped_p_values, 3, capped_adjusted, "the cap at 1" },
-  { ordered_p_values, 3, ordered_adjusted, "an already-ordered family" },
-  { reversed_p_values, 3, reversed_adjusted, "the same family reversed" },
-  { six_tests_p_values, 6, six_tests_adjusted, "six tests" },
-  { zero_p_values, 2, zero_adjusted, "a p-value of 0" },
+  {one_test_p_values, 1, one_test_adjusted, "a single test"},
+  {two_tests_p_values, 2, two_tests_adjusted, "two tests, the smallest first"},
+  {meeting_point_p_values, 2, meeting_point_adjusted, "two tests, the adjustments meeting"},
+  {three_step_p_values, 3, three_step_adjusted, "three tests, the running max over them"},
+  {equal_p_values, 3, equal_adjusted, "three equal p-values"},
+  {tie_among_p_values, 3, tie_adjusted, "a tie among them"},
+  {capped_p_values, 3, capped_adjusted, "the cap at 1"},
+  {ordered_p_values, 3, ordered_adjusted, "an already-ordered family"},
+  {reversed_p_values, 3, reversed_adjusted, "the same family reversed"},
+  {six_tests_p_values, 6, six_tests_adjusted, "six tests"},
+  {zero_p_values, 2, zero_adjusted, "a p-value of 0"},
 };
 
-// The counts of the table above.
+/**
+ * The counts of the table above.
+ */
 static const size_t holm_answer_count = sizeof(holm_answers) / sizeof(holm_answers[0]);
 
-// A refusal case of Holm's procedure: one p-value the procedure must
-// refuse, and the case's name.
+/**
+ * A refusal case of Holm's procedure: one p-value the procedure must
+ * refuse, and the case's name.
+ */
 struct holm_refusal_case {
+  /**
+   * The p-value that must be refused.
+   *
+   * @var double p_value.
+   */
   double p_value;
+
+  /**
+   * The case's name, for the test's output.
+   *
+   * @var const char *case_name.
+   */
   const char *case_name;
 };
 
-// The refusals: a p-value outside [0, 1], which is not a probability,
-// or NaN, which fails every comparison, so the closed-interval check
-// refuses it too. Each must return 1.
+/**
+ * The refusals: a p-value outside [0, 1], which is not a probability,
+ * or NaN, which fails every comparison, so the closed-interval check
+ * refuses it too. Each must return 1.
+ */
 static const struct holm_refusal_case holm_refusal_cases[] = {
-  { -0.125, "a p-value below 0" },
-  { 1.125, "a p-value above 1" },
-  { NAN, "a p-value that is NaN" },
-  { INFINITY, "an infinite p-value" },
+  {-0.125, "a p-value below 0"},
+  {1.125, "a p-value above 1"},
+  {NAN, "a p-value that is NaN"},
+  {INFINITY, "an infinite p-value"},
 };
 
-// The counts of the table above.
+/**
+ * The counts of the table above.
+ */
 static const size_t holm_refusal_case_count = sizeof(holm_refusal_cases) / sizeof(holm_refusal_cases[0]);
 
-// The largest row of the Holm table above: six tests. The tests'
-// adjusted-p-value arrays hold at most this many p-values.
+/**
+ * The largest row of the Holm table above: six tests. The tests'
+ * adjusted-p-value arrays hold at most this many p-values.
+ */
 #define HOLM_TEST_COUNT_LIMIT 6
 
-// The known answers of the Wilson interval: the formula's ends at fixed
-// counts, computed at 50-digit decimal precision with z = 1.959963984540054,
-// the standard normal's 0.975 quantile, and rounded here to 17
-// significant digits, the most a double carries. The ends pass through
-// sqrt, so the tests compare within the relative tolerance below, never
-// exactly.
+/**
+ * The known answers of the Wilson interval: the formula's ends at fixed
+ * counts, computed at 50-digit decimal precision with z = 1.959963984540054,
+ * the standard normal's 0.975 quantile, and rounded here to 17
+ * significant digits, the most a double carries. The ends pass through
+ * sqrt, so the tests compare within the relative tolerance below, never
+ * exactly.
+ */
 struct wilson_answer {
+  /**
+   * The number of successes.
+   *
+   * @var size_t successes.
+   */
   size_t successes;
+
+  /**
+   * The number of trials.
+   *
+   * @var size_t trials.
+   */
   size_t trials;
+
+  /**
+   * The interval's lower end.
+   *
+   * @var double expected_low.
+   */
   double expected_low;
+
+  /**
+   * The interval's upper end.
+   *
+   * @var double expected_high.
+   */
   double expected_high;
+
+  /**
+   * The case's name, for the test's output.
+   *
+   * @var const char *case_name.
+   */
   const char *case_name;
 };
 
-// The Wilson known answers: the interval's ends at fixed counts, from
-// the middle of the range to near its edge.
+/**
+ * The Wilson known answers: the interval's ends at fixed counts, from
+ * the middle of the range to near its edge.
+ */
 static const struct wilson_answer wilson_answers[] = {
-  { 50, 100, 0.40383153036599562, 0.59616846963400438, "half the trials" },
-  { 10, 100, 0.055229137060675088, 0.17436566150491345, "one tenth of the trials" },
-  { 1, 10, 0.017876213095072906, 0.40415002679523848, "one success in ten trials" },
-  { 999, 1000, 0.99435744140204207, 0.99982345362937397, "near all the trials" },
+  {50, 100, 0.40383153036599562, 0.59616846963400438, "half the trials"},
+  {10, 100, 0.055229137060675088, 0.17436566150491345, "one tenth of the trials"},
+  {1, 10, 0.017876213095072906, 0.40415002679523848, "one success in ten trials"},
+  {999, 1000, 0.99435744140204207, 0.99982345362937397, "near all the trials"},
 };
 
-// The counts of the table above.
+/**
+ * The counts of the table above.
+ */
 static const size_t wilson_answer_count = sizeof(wilson_answers) / sizeof(wilson_answers[0]);
 
-// The Wilson edge answers: the edges of the proportion's range, no
-// successes and all of them, at the smallest trials and at 7, 10 and
-// 100. At the edges the ends are exactly 0 and 1 — the formula's own
-// exact values there — and the tests assert them exactly; the other
-// end compares within the absolute tolerance below.
+/**
+ * The Wilson edge answers: the edges of the proportion's range, no
+ * successes and all of them, at the smallest trials and at 7, 10 and
+ * 100. At the edges the ends are exactly 0 and 1 — the formula's own
+ * exact values there — and the tests assert them exactly; the other
+ * end compares within the absolute tolerance below.
+ */
 static const struct wilson_answer wilson_edge_answers[] = {
-  { 0, 1, 0.0, 0.79345068562276255, "no success in the smallest family" },
-  { 1, 1, 0.20654931437723742, 1.0, "the single success" },
-  { 0, 7, 0.0, 0.35433043506668738, "no success in 7 trials" },
-  { 7, 7, 0.64566956493331262, 1.0, "all 7 trials" },
-  { 0, 10, 0.0, 0.2775327998628892, "no success in 10 trials" },
-  { 10, 10, 0.72246720013711074, 1.0, "all 10 trials" },
-  { 0, 100, 0.0, 0.036993498206985678, "no success in 100 trials" },
-  { 100, 100, 0.96300650179301428, 1.0, "all 100 trials" },
+  {0, 1, 0.0, 0.79345068562276255, "no success in the smallest family"},
+  {1, 1, 0.20654931437723742, 1.0, "the single success"},
+  {0, 7, 0.0, 0.35433043506668738, "no success in 7 trials"},
+  {7, 7, 0.64566956493331262, 1.0, "all 7 trials"},
+  {0, 10, 0.0, 0.2775327998628892, "no success in 10 trials"},
+  {10, 10, 0.72246720013711074, 1.0, "all 10 trials"},
+  {0, 100, 0.0, 0.036993498206985678, "no success in 100 trials"},
+  {100, 100, 0.96300650179301428, 1.0, "all 100 trials"},
 };
 
-// The counts of the table above.
+/**
+ * The counts of the table above.
+ */
 static const size_t wilson_edge_answer_count = sizeof(wilson_edge_answers) / sizeof(wilson_edge_answers[0]);
 
-// The comparison tolerance of the Wilson interval's known answers: the
-// ends pass through sqrt, which may differ in the last bit across
-// computers, so they compare within a relative 1e-12.
+/**
+ * The comparison tolerance of the Wilson interval's known answers: the
+ * ends pass through sqrt, which may differ in the last bit across
+ * computers, so they compare within a relative 1e-12.
+ */
 #define WILSON_RELATIVE_TOLERANCE 1e-12
 
-// The comparison tolerance of the Wilson edge endpoints: the ends of
-// the edge cases that are not the exact edges' 0 and 1 compare within
-// an absolute 1e-12.
+/**
+ * The comparison tolerance of the Wilson edge endpoints: the ends of
+ * the edge cases that are not the exact edges' 0 and 1 compare within
+ * an absolute 1e-12.
+ */
 #define WILSON_ABSOLUTE_TOLERANCE 1e-12
 
-// A Wilson symmetry case: the interval's counts and the case's name. The
-// mirrored pair — the same trials with the mirrored successes, n − k — is
-// computed from the row, as the combinations' symmetry check computes
-// its mirror.
+/**
+ * A Wilson symmetry case: the interval's counts and the case's name. The
+ * mirrored pair — the same trials with the mirrored successes, n − k — is
+ * computed from the row, as the combinations' symmetry check computes
+ * its mirror.
+ */
 struct wilson_symmetry_case {
+  /**
+   * The number of successes.
+   *
+   * @var size_t successes.
+   */
   size_t successes;
+
+  /**
+   * The number of trials.
+   *
+   * @var size_t trials.
+   */
   size_t trials;
+
+  /**
+   * The case's name, for the test's output.
+   *
+   * @var const char *case_name.
+   */
   const char *case_name;
 };
 
-// The symmetry cases: two distinct mirrored pairs, and one pair mirrored
-// by itself.
+/**
+ * The symmetry cases: two distinct mirrored pairs, and one pair mirrored
+ * by itself.
+ */
 static const struct wilson_symmetry_case wilson_symmetry_cases[] = {
-  { 10, 100, "ten of a hundred, mirrored by ninety of a hundred" },
-  { 1, 10, "one of ten, mirrored by nine of ten" },
-  { 50, 100, "fifty of a hundred, mirrored by itself" },
+  {10, 100, "ten of a hundred, mirrored by ninety of a hundred"},
+  {1, 10, "one of ten, mirrored by nine of ten"},
+  {50, 100, "fifty of a hundred, mirrored by itself"},
 };
 
-// The counts of the table above.
+/**
+ * The counts of the table above.
+ */
 static const size_t wilson_symmetry_case_count = sizeof(wilson_symmetry_cases) / sizeof(wilson_symmetry_cases[0]);
 
-// A Wilson containment case: the interval's counts and the case's name.
+/**
+ * A Wilson containment case: the interval's counts and the case's name.
+ */
 struct wilson_containment_case {
+  /**
+   * The number of successes.
+   *
+   * @var size_t successes.
+   */
   size_t successes;
+
+  /**
+   * The number of trials.
+   *
+   * @var size_t trials.
+   */
   size_t trials;
+
+  /**
+   * The case's name, for the test's output.
+   *
+   * @var const char *case_name.
+   */
   const char *case_name;
 };
 
-// The containment cases: a low, a middle and a high observed
-// proportion; each interval must hold its own k/n.
+/**
+ * The containment cases: a low, a middle and a high observed
+ * proportion; each interval must hold its own k/n.
+ */
 static const struct wilson_containment_case wilson_containment_cases[] = {
-  { 10, 100, "ten of a hundred" },
-  { 1, 10, "one success in ten trials" },
-  { 999, 1000, "nine hundred ninety-nine of a thousand" },
+  {10, 100, "ten of a hundred"},
+  {1, 10, "one success in ten trials"},
+  {999, 1000, "nine hundred ninety-nine of a thousand"},
 };
 
-// The counts of the table above.
+/**
+ * The counts of the table above.
+ */
 static const size_t wilson_containment_case_count = sizeof(wilson_containment_cases) / sizeof(wilson_containment_cases[0]);
 
 /**
