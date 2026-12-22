@@ -21,16 +21,19 @@
 #include <stdio.h>
 #include "../include/stats.h"
 
-// The greatest common divisor of a and b, by Euclid's algorithm: the
-// remainder of a by b becomes the new b, and b the new a, until b is 0;
-// a is then the gcd.
-//
-// Arguments:
-//   a - the first value.
-//   b - the second value.
-//
-// Return value:
-//   The greatest common divisor of a and b.
+/**
+ * The greatest common divisor of a and b, by Euclid's algorithm: the
+ * remainder of a by b becomes the new b, and b the new a, until b is 0;
+ * a is then the gcd.
+ *
+ * @param size_t a
+ *   The first value.
+ * @param size_t b
+ *   The second value.
+ *
+ * @return size_t
+ *   The greatest common divisor of a and b.
+ */
 static size_t greatest_common_divisor(size_t a, size_t b) {
   // Each step shrinks b, so the loop ends.
   while (b != 0) {
@@ -84,17 +87,20 @@ size_t stats_combinations(size_t n, size_t k) {
   return result;
 }
 
-// Whether a bin's counts are invalid for the chi-square statistic: a
-// count below 0 is not a count, and a non-finite count is not a number
-// the statistic can use, so either count below 0 or not finite makes
-// the bin invalid.
-//
-// Arguments:
-//   observed_count - the bin's observed count.
-//   expected_count - the bin's expected count.
-//
-// Return value:
-//   1 when either count is below 0 or not finite, otherwise 0.
+/**
+ * Whether a bin's counts are invalid for the chi-square statistic: a
+ * count below 0 is not a count, and a non-finite count is not a number
+ * the statistic can use, so either count below 0 or not finite makes
+ * the bin invalid.
+ *
+ * @param double observed_count
+ *   The bin's observed count.
+ * @param double expected_count
+ *   The bin's expected count.
+ *
+ * @return int
+ *   1 when either count is below 0 or not finite, otherwise 0.
+ */
 static int chi_square_bin_has_invalid_counts(double observed_count, double expected_count) {
   if ((!isfinite(observed_count)) || (observed_count < 0.0) || (!isfinite(expected_count)) || (expected_count < 0.0)) {
     return 1;
@@ -173,6 +179,73 @@ double stats_chi_square(const double *observed, const double *expected, size_t c
   return statistic;
 }
 
+/**
+ * Count the p-values strictly below a limit.
+ *
+ * @param const double *p_values
+ *   The p-values.
+ * @param size_t count
+ *   The number of p-values.
+ * @param double limit
+ *   The limit.
+ *
+ * @return size_t
+ *   The number of p-values below the limit.
+ */
+static size_t count_p_values_below(const double *p_values, size_t count, double limit) {
+  size_t below = 0;
+  for (size_t i = 0; i < count; i++) {
+    if (p_values[i] < limit) {
+      below++;
+    }
+  }
+  return below;
+}
+
+/**
+ * Find Holm's largest term among the p-values at or below one test's p-value.
+ *
+ * The term of such a p-value w is w * (count - k), k the number of p-values
+ * strictly below w. The largest is the test's adjustment before the cap. This
+ * is the value of the sorted step-down, p~(i) = max over j <= i of
+ * (count - j + 1) * p(j), because the largest term at a value's first sorted
+ * position is the one that carries for its whole group; equal p-values carry
+ * the same term.
+ *
+ * @param const double *p_values
+ *   The p-values of every test.
+ * @param size_t count
+ *   The number of tests.
+ * @param double p_value
+ *   The p-value of the test being adjusted.
+ *
+ * @return double
+ *   The largest term, at least 0.
+ */
+static double holm_largest_term(const double *p_values, size_t count, double p_value) {
+  // The starting 0 is safe: every term is at least 0, and this test's own
+  // p-value always carries one.
+  double largest_term = 0.0;
+  for (size_t i = 0; i < count; i++) {
+    double other_p_value = p_values[i];
+
+    // A p-value above this test's carries no term.
+    if (other_p_value > p_value) {
+      continue;
+    }
+
+    // The term: the p-value times the number of p-values at or above it,
+    // itself among them.
+    size_t below = count_p_values_below(p_values, count, other_p_value);
+    size_t multiplier = count - below;
+    double term = (double)multiplier * other_p_value;
+    if (term > largest_term) {
+      largest_term = term;
+    }
+  }
+  return largest_term;
+}
+
 /** {@inheritdoc} */
 int stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count) {
   // No tests: nothing to adjust, nothing written, success.
@@ -209,40 +282,7 @@ int stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count
     // This test's p-value: the adjustment takes the p-values at most it.
     double p_value = p_values[i];
 
-    // Holm's largest term among the p-values at or below this test's:
-    // of each such p-value w, the term w · (count − k), k the number of
-    // p-values strictly below w; the largest is the test's adjustment
-    // before the cap. This is the sorted step-down's value, p~(i) = max
-    // over j ≤ i of (count − j + 1) · p(j), because the largest term at
-    // a value's first sorted position is the one that carries for its
-    // whole group; equal p-values carry the same term. The starting 0
-    // is safe: every term is at least 0, and this test's own p-value
-    // always carries one.
-    double largest_term = 0.0;
-    for (size_t j = 0; j < count; j++) {
-      double other_p_value = p_values[j];
-
-      // A p-value above this test's carries no term.
-      if (other_p_value > p_value) {
-        continue;
-      }
-
-      // The number of p-values strictly below it.
-      size_t below = 0;
-      for (size_t k = 0; k < count; k++) {
-        if (p_values[k] < other_p_value) {
-          below++;
-        }
-      }
-
-      // The term: the p-value times the number of p-values at or above
-      // it, count − below, itself among them.
-      size_t multiplier = count - below;
-      double term = (double) multiplier * other_p_value;
-      if (term > largest_term) {
-        largest_term = term;
-      }
-    }
+    double largest_term = holm_largest_term(p_values, count, p_value);
 
     // The cap: an adjusted p-value is a p-value, never above 1.
     double adjusted_p_value = largest_term;
@@ -261,17 +301,20 @@ int stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count
 // interval tables cite.
 #define WILSON_Z_95 1.959963984540054
 
-// The Wilson interval's center, the formula's first part (Wilson 1927):
-//   center = (p + z²/(2n)) / (1 + z²/n)
-// with p the observed proportion k/n, n the trials and z the 95% normal
-// quantile, WILSON_Z_95.
-//
-// Arguments:
-//   proportion - the observed proportion, k/n.
-//   trials_as_double - the number of trials, n, as a double.
-//
-// Return value:
-//   The center.
+/**
+ * The Wilson interval's center, the formula's first part (Wilson 1927):
+ *   center = (p + z²/(2n)) / (1 + z²/n)
+ * with p the observed proportion k/n, n the trials and z the 95% normal
+ * quantile, WILSON_Z_95.
+ *
+ * @param double proportion
+ *   The observed proportion, k/n.
+ * @param double trials_as_double
+ *   The number of trials, n, as a double.
+ *
+ * @return double
+ *   The center.
+ */
 static double wilson_center(double proportion, double trials_as_double) {
   // The z² over n and the formula's denominator, 1 + z²/n.
   double z_squared = WILSON_Z_95 * WILSON_Z_95;
@@ -285,18 +328,21 @@ static double wilson_center(double proportion, double trials_as_double) {
   return center;
 }
 
-// The Wilson interval's half-width, the formula's second part (Wilson
-// 1927):
-//   half-width = (z / (1 + z²/n)) · sqrt(p(1 − p)/n + z²/(4n²))
-// with p the observed proportion k/n, n the trials and z the 95% normal
-// quantile, WILSON_Z_95.
-//
-// Arguments:
-//   proportion - the observed proportion, k/n.
-//   trials_as_double - the number of trials, n, as a double.
-//
-// Return value:
-//   The half-width.
+/**
+ * The Wilson interval's half-width, the formula's second part (Wilson
+ * 1927):
+ *   half-width = (z / (1 + z²/n)) · sqrt(p(1 − p)/n + z²/(4n²))
+ * with p the observed proportion k/n, n the trials and z the 95% normal
+ * quantile, WILSON_Z_95.
+ *
+ * @param double proportion
+ *   The observed proportion, k/n.
+ * @param double trials_as_double
+ *   The number of trials, n, as a double.
+ *
+ * @return double
+ *   The half-width.
+ */
 static double wilson_half_width(double proportion, double trials_as_double) {
   // The z² over n and the formula's denominator, 1 + z²/n.
   double z_squared = WILSON_Z_95 * WILSON_Z_95;
@@ -320,16 +366,18 @@ static double wilson_half_width(double proportion, double trials_as_double) {
   return half_width;
 }
 
-// The clamp of one Wilson end to [0, 1]: the interval of a proportion
-// lies inside [0, 1], and at the edges the formula's own ends are 0 and
-// 1 up to rounding, a last bit outside; the clamp keeps the end exactly
-// inside the range.
-//
-// Arguments:
-//   value - the interval's end.
-//
-// Return value:
-//   The end: 0 when below 0, 1 when above 1, itself otherwise.
+/**
+ * The clamp of one Wilson end to [0, 1]: the interval of a proportion
+ * lies inside [0, 1], and at the edges the formula's own ends are 0 and
+ * 1 up to rounding, a last bit outside; the clamp keeps the end exactly
+ * inside the range.
+ *
+ * @param double value
+ *   The interval's end.
+ *
+ * @return double
+ *   The end: 0 when below 0, 1 when above 1, itself otherwise.
+ */
 static double wilson_clamp_to_unit_interval(double value) {
   if (value < 0.0) {
     return 0.0;
@@ -364,10 +412,10 @@ int stats_wilson_interval(size_t successes, size_t trials, double *ci_low_out, d
   // k/n, then the formula's center and half-width, each in its own
   // helper; the interval is center ± half-width, both ends clamped to
   // [0, 1].
-  double trials_as_double = (double) trials;
+  double trials_as_double = (double)trials;
 
   // The observed proportion, k/n.
-  double proportion = (double) successes / trials_as_double;
+  double proportion = (double)successes / trials_as_double;
 
   // The formula's two parts.
   double center = wilson_center(proportion, trials_as_double);
