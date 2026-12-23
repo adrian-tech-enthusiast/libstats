@@ -766,6 +766,30 @@ static int check_chi_square_invalid(void) {
 }
 
 /**
+ * Check an infinite expected count beside a bin that expects nothing, in
+ * either order: the invalid count wins, so the statistic is NAN and not
+ * the empty bin's INFINITY.
+ *
+ * Prints one PASS or FAIL line.
+ *
+ * @return int
+ *   0 when both orders give NAN, otherwise 1.
+ */
+static int check_chi_square_infinite_expected(void) {
+  static const double observed[] = {1.0, 1.0};
+  static const double infinite_first[] = {INFINITY, 0.0};
+  static const double infinite_last[] = {0.0, INFINITY};
+  double first_result = stats_chi_square(observed, infinite_first, 2);
+  double last_result = stats_chi_square(observed, infinite_last, 2);
+  if (isnan(first_result) && isnan(last_result)) {
+    printf("PASS: an infinite expected count beside an empty bin gives NAN, in either order\n");
+    return 0;
+  }
+  printf("FAIL: an infinite expected count beside an empty bin (expected NAN, got %.20g and %.20g)\n", first_result, last_result);
+  return 1;
+}
+
+/**
  * Check the expectation-zero case the formula's limit: a bin with an
  * expected count of 0 and an observed count above 0 gives INFINITY. (The
  * matching bin with an observed count of 0 is in the known-answer table,
@@ -1373,6 +1397,7 @@ int run_stats_unit_tests(void) {
   failures += check_chi_square_known_answers();
   failures += check_chi_square_empty();
   failures += check_chi_square_invalid();
+  failures += check_chi_square_infinite_expected();
   failures += check_chi_square_zero_expected();
 
   // Holm's procedure.
