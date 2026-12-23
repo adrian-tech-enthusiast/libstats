@@ -11,6 +11,7 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <test.h>
 #include "../include/stats.h"
 #include "p_value_unit_tests.h"
 
@@ -90,24 +91,6 @@ static const struct p_value_answer p_value_answers[] = {
 };
 
 /**
- * Print the result of one check.
- *
- * @param int is_right
- *   1 when the check passed, otherwise 0.
- * @param const char *name
- *   What the check is.
- * @param double p_value
- *   The p-value that the library gave.
- *
- * @return int
- *   0 when the check passed, otherwise 1.
- */
-static int report(int is_right, const char *name, double p_value) {
-  printf("%s: stats_monte_carlo_p_value, %s: %g\n", (is_right == 1) ? "PASS" : "FAIL", name, p_value);
-  return (is_right == 1) ? 0 : 1;
-}
-
-/**
  * Check one call that must give NaN.
  *
  * @param double observed
@@ -126,8 +109,7 @@ static int report(int is_right, const char *name, double p_value) {
  */
 static int check_gives_nan(double observed, const double *simulated, size_t count, double tie_tolerance, const char *name) {
   const double p_value = stats_monte_carlo_p_value(observed, simulated, count, tie_tolerance);
-  const int is_nan = (isnan(p_value) != 0) ? 1 : 0;
-  return report(is_nan, name, p_value);
+  return unit_test_value(name, p_value, NAN, 0.0);
 }
 
 /** {@inheritdoc} */
@@ -137,11 +119,11 @@ int run_p_value_unit_tests(void) {
   for (size_t i = 0; i < sizeof(p_value_answers) / sizeof(p_value_answers[0]); i++) {
     const struct p_value_answer *answer = &p_value_answers[i];
     const double p_value = stats_monte_carlo_p_value(answer->observed, answer->simulated, SIMULATED_COUNT, answer->tie_tolerance);
-    failures += report(p_value == answer->expected, answer->name, p_value);
+    failures += unit_test_value(answer->name, p_value, answer->expected, 0.0);
   }
   const double simulated[SIMULATED_COUNT] = {1.0, 2.0, 3.0};
   const double without_simulations = stats_monte_carlo_p_value(9.0, simulated, 0, 0.0);
-  failures += report(without_simulations == 1.0, "no simulations give 1", without_simulations);
+  failures += unit_test_value("no simulations give 1", without_simulations, 1.0, 0.0);
   failures += check_gives_nan(NAN, simulated, SIMULATED_COUNT, 0.0, "an observed NaN");
   failures += check_gives_nan(1.0, NULL, SIMULATED_COUNT, 0.0, "no array");
   failures += check_gives_nan(1.0, NULL, 0, 0.0, "no array and no simulations");

@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <test.h>
 #include "../include/stats.h"
 #include "percentile_unit_tests.h"
 
@@ -103,22 +104,6 @@ static const struct percentile_order_case percentile_order_cases[] = {
 };
 
 /**
- * Print the result of one check.
- *
- * @param int is_right
- *   1 when the check passed, otherwise 0.
- * @param const char *name
- *   What the check is.
- *
- * @return int
- *   0 when the check passed, otherwise 1.
- */
-static int report(int is_right, const char *name) {
-  printf("%s: stats_percentile, %s\n", (is_right == 1) ? "PASS" : "FAIL", name);
-  return (is_right == 1) ? 0 : 1;
-}
-
-/**
  * Check one percentile of an array, and that the array stays as it was.
  *
  * @param const double *values
@@ -163,9 +148,9 @@ static int check_known_percentiles(void) {
     const int reversed_is_right = is_percentile_right(reversed, answer);
     const int shuffled_is_right = is_percentile_right(shuffled, answer);
     printf("%zu percent of %zu values, expected %g. ", answer->percent, answer->count, answer->expected);
-    failures += report(sorted_is_right, "sorted");
-    failures += report(reversed_is_right, "reversed");
-    failures += report(shuffled_is_right, "shuffled");
+    failures += unit_test_report("stats_percentile()", sorted_is_right, "sorted");
+    failures += unit_test_report("stats_percentile()", reversed_is_right, "reversed");
+    failures += unit_test_report("stats_percentile()", shuffled_is_right, "shuffled");
   }
   return failures;
 }
@@ -185,7 +170,7 @@ static int check_order_of_values(void) {
       const struct percentile_answer answer = {.count = 5, .percent = 20 * rank, .expected = percentile_order_cases[i].sorted[rank - 1]};
       is_right = (is_percentile_right(percentile_order_cases[i].values, &answer) == 1) ? is_right : 0;
     }
-    failures += report(is_right, percentile_order_cases[i].name);
+    failures += unit_test_report("stats_percentile()", is_right, percentile_order_cases[i].name);
   }
   return failures;
 }
@@ -208,7 +193,7 @@ static int check_order_of_values(void) {
 static int check_refused(const double *values, size_t count, size_t percent, const char *name) {
   double percentile = UNTOUCHED;
   const int status = stats_percentile(values, count, percent, &percentile);
-  return report(status == 1 && percentile == UNTOUCHED, name);
+  return unit_test_report("stats_percentile()", status == 1 && percentile == UNTOUCHED, name);
 }
 
 /**
@@ -230,7 +215,7 @@ static int check_refusals(void) {
   failures += check_refused(with_infinity, 3, 50, "+infinity is refused");
   failures += check_refused(with_negative_infinity, 3, 50, "-infinity is refused");
   const int status = stats_percentile(values, 3, 50, NULL);
-  failures += report(status == 1, "no place for the result is refused");
+  failures += unit_test_report("stats_percentile()", status == 1, "no place for the result is refused");
   return failures;
 }
 
