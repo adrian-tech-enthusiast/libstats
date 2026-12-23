@@ -4,10 +4,11 @@
  * chi-square statistic, Holm's procedure and the Wilson score interval.
  *
  * The combinatorics compute C(n, k) by the incremental product
- * Π (n − s + i) / i up to s, the smaller of k and n − k, each step reduced by the gcd so its product is the
- * next running value itself and is checked before it is formed; the
- * chi-square statistic sums the bins' squared deviations over their
- * expected counts, Pearson's form, and gives NAN for invalid input;
+ * Π (n − s + i) / i up to s, the smaller of k and n − k, each step reduced
+ * by the gcd so its product is the next running value itself and is
+ * checked before it is formed; the chi-square statistic sums the bins'
+ * squared deviations over their expected counts, Pearson's form, and
+ * gives NAN for invalid input;
  * Holm's procedure gives each test's adjusted p-value as the largest
  * term of the sorted step-down over the p-values at or below its own,
  * capped at 1; and the Wilson score interval is the formula's center
@@ -15,16 +16,25 @@
  * [0, 1]. Tested with the known answers of tests/stats_unit_tests.c.
  */
 
+#include <float.h>
+#include <limits.h>
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <stdio.h>
 #include "../include/stats.h"
 
 /**
+ * What libstats assumes about the machine. A compiler that has it otherwise
+ * stops here with the message.
+ */
+_Static_assert(CHAR_BIT == 8, "libstats needs bytes of 8 bits: the sizes of its numbers are counted in them");
+_Static_assert(INT_MAX == 2147483647, "libstats needs an int of 32 bits: it is tested with no other");
+_Static_assert(DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024, "libstats needs the usual double of 64 bits (IEEE 754): its results would be rounded in another way");
+
+/**
  * The greatest common divisor of a and b, by Euclid's algorithm: the
- * remainder of a by b becomes the new b, and b the new a, until b is 0;
- * a is then the gcd.
+ * remainder of the larger by the smaller becomes the new smaller, and the
+ * smaller the new larger, until the smaller is 0; the larger is then the gcd.
  *
  * @param size_t a
  *   The first value.
@@ -35,13 +45,15 @@
  *   The greatest common divisor of a and b.
  */
 static size_t greatest_common_divisor(size_t a, size_t b) {
-  // Each step shrinks b, so the loop ends.
-  while (b != 0) {
-    size_t remainder = a % b;
-    a = b;
-    b = remainder;
+  size_t larger = a;
+  size_t smaller = b;
+  // Each step shrinks the smaller one, so the loop ends.
+  while (smaller != 0) {
+    size_t remainder = larger % smaller;
+    larger = smaller;
+    smaller = remainder;
   }
-  return a;
+  return larger;
 }
 
 /** {@inheritdoc} */
@@ -263,14 +275,12 @@ int stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count
 
   // With nowhere to write the result, there is nothing to do but refuse.
   if (adjusted_out == NULL) {
-    fprintf(stderr, "Error: stats_holm_adjust has nowhere to write the adjusted p-values.\n");
     return 1;
   }
 
   // A NULL array with tests to read is a caller's bug, not an empty
   // adjustment, so refuse it.
   if (p_values == NULL) {
-    fprintf(stderr, "Error: stats_holm_adjust has a NULL array with %zu tests to adjust.\n", count);
     return 1;
   }
 
@@ -280,7 +290,6 @@ int stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count
   for (size_t i = 0; i < count; i++) {
     double p_value = p_values[i];
     if (!((p_value >= 0.0) && (p_value <= 1.0))) {
-      fprintf(stderr, "Error: stats_holm_adjust refuses the p-value %.17g at index %zu: a p-value is inside [0, 1] and finite.\n", p_value, i);
       return 1;
     }
   }
@@ -402,19 +411,16 @@ static double wilson_clamp_to_unit_interval(double value) {
 int stats_wilson_interval(size_t successes, size_t trials, double *ci_low_out, double *ci_high_out) {
   // With nowhere to write the result, there is nothing to do but refuse.
   if ((ci_low_out == NULL) || (ci_high_out == NULL)) {
-    fprintf(stderr, "Error: stats_wilson_interval has nowhere to write the interval.\n");
     return 1;
   }
 
   // No trials leaves the proportion undefined, and the interval with it.
   if (trials == 0) {
-    fprintf(stderr, "Error: stats_wilson_interval has no trials: the interval is undefined.\n");
     return 1;
   }
 
   // More successes than trials is not a count.
   if (successes > trials) {
-    fprintf(stderr, "Error: stats_wilson_interval has %zu successes in %zu trials.\n", successes, trials);
     return 1;
   }
 
