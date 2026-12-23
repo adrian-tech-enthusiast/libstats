@@ -1,0 +1,6 @@
+# The lines and branches that no test runs; c-library-ci's README explains the check.
+# <file> | <function> | <the line's text> | <the reason>
+src/stats.c | wilson_clamp_to_unit_interval | if (value < 0.0) { | no test yet
+src/stats.c | wilson_clamp_to_unit_interval | return 0.0; | no test yet
+src/stats.c | wilson_clamp_to_unit_interval | if (value > 1.0) { | no test yet
+src/stats.c | wilson_clamp_to_unit_interval | return 1.0; | no test yet

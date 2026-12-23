@@ -1,5 +1,9 @@
 # libstats
 
+| **Language** | **Coverage** |
+|---|---|
+| ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/adrian-tech-enthusiast/libstats/actions/workflows/unit-tests.yml) |
+
 A C library with four functions for statistics: the number of combinations, the chi-square
 statistic, the Holm adjustment for several tests, and the Wilson interval. The number of
 combinations is exact. The other three calculate with `double`.
