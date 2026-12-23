@@ -1,9 +1,10 @@
 /**
  * @file stats.h
  * @brief Exact statistics helpers: binomial coefficients, the
- * chi-square statistic, Holm's procedure and the Wilson score interval.
+ * chi-square statistic, Holm's procedure, the Wilson score interval,
+ * percentiles and p-values from simulations.
  *
- * Four functions, none of which allocates memory or keeps state:
+ * Six functions, none of which allocates memory or keeps state:
  * stats_combinations computes C(n, k), the number of k-combinations of n
  * items, exactly, or refuses with 0 when k > n or when the result does
  * not fit in size_t, so a count is never a wrapped integer;
@@ -11,8 +12,11 @@
  * observed and expected counts, giving NAN for invalid input so that bad
  * input can never read as a perfect fit's 0; stats_holm_adjust gives the
  * Holm-adjusted p-value of each test in a family of tests, in the input's
- * order; and stats_wilson_interval gives the Wilson score interval of a
- * binomial proportion at 95% confidence, both ends clamped to [0, 1].
+ * order; stats_wilson_interval gives the Wilson score interval of a
+ * binomial proportion at 95% confidence, both ends clamped to [0, 1];
+ * stats_percentile gives the value at a percentile, one of the values
+ * itself; and stats_monte_carlo_p_value gives the p-value of a result
+ * against simulated ones, which is never 0.
  */
 
 #ifndef STATS_H
@@ -172,5 +176,66 @@ int stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count
  * @see https://en.wikipedia.org/wiki/Binomial_proportion_confidence_interval
  */
 int stats_wilson_interval(size_t successes, size_t trials, double *ci_low_out, double *ci_high_out);
+
+/**
+ * A percentile of the values, by the nearest rank.
+ *
+ * The result is the k-th smallest value, with k = percent * count / 100,
+ * rounded up. The rank is counted in whole numbers, so no rounding moves it.
+ * The result is always one of the values, and never a mean of two.
+ *
+ * The function sorts nothing and allocates nothing: it goes through the values
+ * at most 65 times, whatever their number is. The array stays as it is.
+ *
+ * @param const double *values
+ *   The values, in any order; each must be finite.
+ * @param size_t count
+ *   The number of values, at least 1.
+ * @param size_t percent
+ *   The percentile, from 1 to 100; 100 gives the largest value.
+ * @param double *percentile_out
+ *   Where the value is written, on success only.
+ *
+ * @return int
+ *   0 on success; otherwise 1 on a refusal (a NULL pointer, no values, a value
+ *   that isn't finite, or a percentile outside 1 to 100).
+ *
+ * @see https://en.wikipedia.org/wiki/Percentile#The_nearest-rank_method
+ */
+int stats_percentile(const double *values, size_t count, size_t percent, double *percentile_out);
+
+/**
+ * The p-value of an observed value against simulated ones.
+ *
+ * Formula: p = (1 + b) / (count + 1), with b the number of simulated values at
+ * or above the observed one. The observed value counts as one of the results,
+ * so p is never 0: no number of simulations can show that.
+ *
+ * Two values that are equal in mathematics can differ in their last bits. So a
+ * simulated value counts too when it is at most tie_tolerance * max(1,
+ * |observed|) below the observed one. An infinite observed value ties only with
+ * itself.
+ *
+ * @param double observed
+ *   The observed value; a larger one is stronger evidence.
+ * @param const double *simulated
+ *   The simulated values. A NaN is not at or above the observed value, but it
+ *   still counts as a simulation.
+ * @param size_t count
+ *   The number of simulated values; 0 gives 1.
+ * @param double tie_tolerance
+ *   The tolerance for a tie, such as 1e-9; finite and not below 0.
+ *
+ * @return double
+ *   The p-value, above 0 and at most 1. NAN for a NULL array, an observed NaN,
+ *   or a tolerance that is negative or not finite.
+ *
+ * @see Davison, A. C. and Hinkley, D. V. (1997). Bootstrap Methods and their
+ * Application. Cambridge University Press, chapter 4.
+ * @see Phipson, B. and Smyth, G. K. (2010). Permutation P-values should never be
+ * zero: calculating exact P-values when permutations are randomly drawn.
+ * Statistical Applications in Genetics and Molecular Biology, 9 (1), article 39.
+ */
+double stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance);
 
 #endif // STATS_H

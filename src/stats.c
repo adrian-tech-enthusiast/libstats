@@ -1,7 +1,8 @@
 /**
  * @file stats.c
  * @brief The exact statistics helpers: binomial coefficients, the
- * chi-square statistic, Holm's procedure and the Wilson score interval.
+ * chi-square statistic, Holm's procedure, the Wilson score interval,
+ * percentiles and p-values from simulations.
  *
  * The combinatorics compute C(n, k) by the incremental product
  * Π (n − s + i) / i up to s, the smaller of k and n − k, each step reduced
@@ -11,9 +12,12 @@
  * gives NAN for invalid input;
  * Holm's procedure gives each test's adjusted p-value as the largest
  * term of the sorted step-down over the p-values at or below its own,
- * capped at 1; and the Wilson score interval is the formula's center
+ * capped at 1; the Wilson score interval is the formula's center
  * ± half-width at the 95% normal quantile, both ends clamped to
- * [0, 1]. Tested with the known answers of tests/stats_unit_tests.c.
+ * [0, 1]; the percentile is the value of the nearest rank, found by
+ * counting instead of sorting; and the p-value counts the simulated
+ * values at or above the observed one. Tested with the known answers of
+ * tests/.
  */
 
 #include <float.h>
@@ -21,6 +25,7 @@
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 #include "../include/stats.h"
 
 /**
@@ -460,4 +465,139 @@ int stats_wilson_interval(size_t successes, size_t trials, double *ci_low_out, d
   *ci_low_out = ci_low;
   *ci_high_out = ci_high;
   return 0;
+}
+
+/**
+ * The bit of a double that says that the number is negative.
+ */
+static const uint64_t sign_bit = UINT64_C(1) << 63;
+
+/**
+ * The place of a number in the order of all doubles.
+ *
+ * The bits of a double, read as a whole number, grow with it when it is
+ * positive, and shrink when it is negative. So the negative ones are turned
+ * round, and the positive ones are put above them. -0 comes right before 0.
+ *
+ * @param double value
+ *   The number; it must be finite.
+ *
+ * @return uint64_t
+ *   Its place: a larger number has a larger place.
+ */
+static uint64_t place_of_value(double value) {
+  uint64_t bits = 0;
+  memcpy(&bits, &value, sizeof(bits));
+  return ((bits & sign_bit) != 0) ? ~bits : (bits | sign_bit);
+}
+
+/**
+ * The number at a place in the order of all doubles: place_of_value() backwards.
+ *
+ * @param uint64_t place
+ *   The place.
+ *
+ * @return double
+ *   The number.
+ */
+static double value_at_place(uint64_t place) {
+  const uint64_t bits = ((place & sign_bit) != 0) ? (place & ~sign_bit) : ~place;
+  double value = 0.0;
+  memcpy(&value, &bits, sizeof(value));
+  return value;
+}
+
+/**
+ * Counts the values up to a place in the order of all doubles.
+ *
+ * @param const double *values
+ *   The values.
+ * @param size_t count
+ *   Their number.
+ * @param uint64_t last_place
+ *   The place; a value at this place counts too.
+ *
+ * @return size_t
+ *   The number of values up to there.
+ */
+static size_t count_values_up_to(const double *values, size_t count, uint64_t last_place) {
+  size_t found = 0;
+  for (size_t i = 0; i < count; i++) {
+    const uint64_t place = place_of_value(values[i]);
+    found += (place <= last_place) ? 1 : 0;
+  }
+  return found;
+}
+
+/** {@inheritdoc} */
+int stats_percentile(const double *values, size_t count, size_t percent, double *percentile_out) {
+  if (values == NULL || percentile_out == NULL || count == 0) {
+    return 1;
+  }
+  if (percent < 1 || percent > 100) {
+    return 1;
+  }
+
+  // The places of the smallest and the largest value.
+  uint64_t lowest = UINT64_MAX;
+  uint64_t highest = 0;
+  for (size_t i = 0; i < count; i++) {
+    if (isfinite(values[i]) == 0) {
+      return 1;
+    }
+    const uint64_t place = place_of_value(values[i]);
+    lowest = (place < lowest) ? place : lowest;
+    highest = (place > highest) ? place : highest;
+  }
+
+  // The rank: percent * count / 100, rounded up. The hundreds and the rest are
+  // counted apart, because percent * count could be too large for a size_t.
+  const size_t rank_of_hundreds = (count / 100) * percent;
+  const size_t rank_of_rest = ((count % 100) * percent + 99) / 100;
+  const size_t rank = rank_of_hundreds + rank_of_rest;
+
+  // The value of this rank is at the first place that has that many values up to
+  // it. Each round halves the places that are left, so 64 rounds are enough.
+  while (lowest < highest) {
+    const uint64_t middle = lowest + (highest - lowest) / 2;
+    const size_t found = count_values_up_to(values, count, middle);
+    if (found >= rank) {
+      highest = middle;
+    } else {
+      lowest = middle + 1;
+    }
+  }
+  *percentile_out = value_at_place(lowest);
+  return 0;
+}
+
+/** {@inheritdoc} */
+double stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance) {
+  if (simulated == NULL || isnan(observed) != 0) {
+    return NAN;
+  }
+  if (isfinite(tie_tolerance) == 0 || tie_tolerance < 0.0) {
+    return NAN;
+  }
+
+  // How far below the observed value a tie can be. An infinite value has no
+  // neighbours.
+  const double size_of_observed = fabs(observed);
+  double largest_distance = 0.0;
+  if (isfinite(observed) != 0) {
+    largest_distance = tie_tolerance * fmax(1.0, size_of_observed);
+  }
+
+  // The difference of two close numbers is exact, so it is compared, and not a
+  // limit that would be rounded. A simulated NaN is on neither side.
+  size_t at_or_above = 0;
+  for (size_t i = 0; i < count; i++) {
+    const double distance = observed - simulated[i];
+    if (simulated[i] >= observed || distance <= largest_distance) {
+      at_or_above++;
+    }
+  }
+
+  // The observed value counts as one of the results, so the p-value is never 0.
+  return (1.0 + (double)at_or_above) / (1.0 + (double)count);
 }

@@ -17,7 +17,11 @@ combinations is exact. The other three calculate with `double`.
 - **Holm's adjustment for several tests:** each test gets its adjusted p-value, in the order of the
   input, and equal p-values get equal ones.
 - **An interval inside [0, 1]:** both ends of the Wilson interval stay there for every count.
-- **No allocation and no state:** all four only calculate.
+- **Percentiles at the right rank:** `stats_percentile()` counts the rank in whole numbers, so no
+  rounding moves it, and the result is always one of the values.
+- **P-values that are never 0:** `stats_monte_carlo_p_value()` counts the observed value as one of
+  the results, and sees a tie also when the last bits differ.
+- **No allocation and no state:** all six only calculate.
 
 ## Requirements
 
@@ -50,7 +54,7 @@ to the folder in `PREFIX`.
 
 ## Usage
 
-### Example
+### Example 1: combinations and a chi-square statistic
 
 It counts the combinations of 6 out of 49, and computes a chi-square statistic over two categories:
 
@@ -74,6 +78,37 @@ It prints:
 ```text
 C(49, 6) = 13983816
 chi-square = 2.0
+```
+
+### Example 2: compare a result with simulated ones
+
+A game was won with 9 points, and ten simulated games had the points below:
+
+```c
+#include <stats.h>
+#include <stdio.h>
+
+int main(void) {
+  const double simulated[] = {4.0, 7.0, 5.0, 9.0, 3.0, 6.0, 5.0, 8.0, 2.0, 6.0};
+
+  // 90 percent of the simulated games had this many points or fewer.
+  double percentile = 0.0;
+  if (stats_percentile(simulated, 10, 90, &percentile) != 0) {
+    return 1;
+  }
+  printf("90th percentile = %.1f\n", percentile);
+
+  // How often chance alone gives 9 points or more.
+  printf("p-value = %.3f\n", stats_monte_carlo_p_value(9.0, simulated, 10, 1e-9));
+  return 0;
+}
+```
+
+It prints:
+
+```text
+90th percentile = 8.0
+p-value = 0.182
 ```
 
 ### Compiling
@@ -121,6 +156,23 @@ normal's 0.975 quantile, `1.959963984540054`, the interval is center ± half-wid
 to [0, 1].
 
 0 trials, more successes than trials and a NULL output are refused with 1, and nothing is printed.
+
+### `int stats_percentile(const double *values, size_t count, size_t percent, double *percentile_out)`
+
+Writes the k-th smallest value, with k = percent · count / 100 rounded up: the nearest rank. The
+array stays as it is.
+
+0 values, a percentile outside 1 to 100, a value that isn't finite and a NULL pointer are refused
+with 1, and nothing is printed.
+
+### `double stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance)`
+
+Returns (1 + b) / (count + 1), with b the number of simulated values at or above the observed one,
+or at most `tie_tolerance` · max(1, |observed|) below it (Davison and Hinkley, 1997; Phipson and
+Smyth, 2010).
+
+`count == 0` gives 1. A NULL array, an observed NaN, and a tolerance that is negative or not finite
+give `NAN`.
 
 ## Contributing
 
