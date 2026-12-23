@@ -108,7 +108,7 @@ double stats_chi_square(const double *observed, const double *expected, size_t c
  *
  * A p-value outside [0, 1] or NaN is not a p-value, as is a NULL array
  * with tests to read or nowhere to write the result: the function
- * refuses them, printing one line to stderr and returning 1. Count 0
+ * refuses them and returns 1. It prints nothing. Count 0
  * gives nothing to do, with success, whatever the arrays.
  *
  * @param const double *p_values
@@ -151,8 +151,7 @@ int stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count
  *
  * No trials leaves the proportion undefined, more successes than
  * trials is not a count, and a NULL output has nowhere to write: the
- * function refuses all three, printing one line to stderr and
- * returning 1.
+ * function refuses all three and returns 1. It prints nothing.
  *
  * @param size_t successes
  *   The number of successes, k; at most the number of trials.
