@@ -547,6 +547,35 @@ static int check_combination_overflow(void) {
 }
 
 /**
+ * Check the largest n, SIZE_MAX, with a k near it and a k near 0: C(n, k) and
+ * C(n, n − k) are the same number, so both must come back at once.
+ *
+ * A count over all of k would take centuries here, and never end for the
+ * largest k.
+ *
+ * @return int
+ *   0 when every check passed, otherwise 1.
+ */
+static int check_combination_largest_n(void) {
+  // The k, and the C(SIZE_MAX, k) that belongs to it; 0 where it does not fit.
+  const size_t chosen[] = {SIZE_MAX, SIZE_MAX - 1, SIZE_MAX - 2, SIZE_MAX / 2, 2, 1, 0};
+  const size_t expected[] = {1, SIZE_MAX, 0, 0, 0, SIZE_MAX, 1};
+  const size_t chosen_count = sizeof(chosen) / sizeof(chosen[0]);
+
+  int failures = 0;
+  for (size_t i = 0; i < chosen_count; i++) {
+    size_t value = stats_combinations(SIZE_MAX, chosen[i]);
+    if (value == expected[i]) {
+      printf("PASS: C(%zu, %zu) = %zu\n", SIZE_MAX, chosen[i], value);
+    } else {
+      printf("FAIL: C(%zu, %zu) (expected %zu, got %zu)\n", SIZE_MAX, chosen[i], expected[i], value);
+      failures++;
+    }
+  }
+  return failures;
+}
+
+/**
  * Check the Pascal identity C(n, k) = C(n − 1, k − 1) + C(n − 1, k) over
  * the small n: every row of the triangle must be the sum of the two
  * above it.
@@ -1328,6 +1357,7 @@ int run_stats_unit_tests(void) {
   // small-n checks.
   failures += check_combination_known_answers();
   failures += check_combination_overflow();
+  failures += check_combination_largest_n();
   failures += check_pascal_identity();
   failures += check_symmetry();
 

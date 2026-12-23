@@ -4,7 +4,7 @@
  * chi-square statistic, Holm's procedure and the Wilson score interval.
  *
  * The combinatorics compute C(n, k) by the incremental product
- * Π (n − k + i) / i, each step reduced by the gcd so its product is the
+ * Π (n − s + i) / i up to s, the smaller of k and n − k, each step reduced by the gcd so its product is the
  * next running value itself and is checked before it is formed; the
  * chi-square statistic sums the bins' squared deviations over their
  * expected counts, Pearson's form, and gives NAN for invalid input;
@@ -51,17 +51,25 @@ size_t stats_combinations(size_t n, size_t k) {
     return 0;
   }
 
-  // The running value: C(n − k + i, i) after step i, starting at
-  // 1 = C(n − k, 0).
+  // C(n, k) and C(n, n − k) are the same number: count to the smaller of the
+  // two. The running value at least doubles with each step then, so the loop
+  // ends early, with the result or because it does not fit.
+  size_t steps = k;
+  if (steps > n - k) {
+    steps = n - k;
+  }
+
+  // The running value: C(n − steps + i, i) after step i, starting at
+  // 1 = C(n − steps, 0).
   size_t result = 1;
 
-  // The incremental product C(n, k) = Π (n − k + i) / i, each step exact
+  // The incremental product C(n, k) = Π (n − steps + i) / i, each step exact
   // and its product checked before it is formed.
-  for (size_t i = 1; i <= k; i++) {
+  for (size_t i = 1; i <= steps; i++) {
     // The step's factor, the identity C(m, i) = C(m − 1, i − 1) · m / i:
     // result · factor is a multiple of i, so the step's value is
     // result · factor / i, the next running value.
-    size_t factor = n - k + i;
+    size_t factor = n - steps + i;
 
     // Reduce before multiplying, so the product is the next running
     // value itself, at most C(n, k), and never the oversized result ·
@@ -80,7 +88,7 @@ size_t stats_combinations(size_t n, size_t k) {
       return 0;
     }
 
-    // The next running value, C(n − k + i, i): it fits, by the check.
+    // The next running value, C(n − steps + i, i): it fits, by the check.
     result = reduced_result * reduced_factor;
   }
 
