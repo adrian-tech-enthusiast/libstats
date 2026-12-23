@@ -1,0 +1,14 @@
+stats_holm_adjust, wrong p-value 0: 1
+stats_holm_adjust, wrong p-value 1: 1
+stats_holm_adjust, wrong p-value 2: 1
+stats_holm_adjust, wrong p-value 3: 1
+stats_holm_adjust, no input: 1
+stats_holm_adjust, no output: 1
+stats_wilson_interval, no trials: 1
+stats_wilson_interval, more successes than trials: 1
+stats_wilson_interval, no lower end: 1
+stats_wilson_interval, no upper end: 1
+stats_chi_square, no observed counts, NAN: 1
+stats_combinations, more chosen than there are: 0
+stats_combinations, too large a result: 0
+bytes on the standard error: 0
