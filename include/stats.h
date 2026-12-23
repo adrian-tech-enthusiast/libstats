@@ -24,8 +24,9 @@
  * The number of k-combinations of n items: C(n, k), the binomial
  * coefficient.
  *
- * Formula: C(n, k) = Π_{i=1..k} (n − k + i) / i, the incremental product
- * of the identity C(m, i) = C(m − 1, i − 1) · m / i. Each step reduces
+ * Formula: C(n, k) = Π_{i=1..s} (n − s + i) / i, the incremental product
+ * of the identity C(m, i) = C(m − 1, i − 1) · m / i, with s the smaller of
+ * k and n − k, because C(n, k) = C(n, n − k). Each step reduces
  * by the gcd of the running value and the divisor, so its product is the
  * next running value itself — at most C(n, k) — and is checked before it
  * is formed; factorials would overflow far too early.
