@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <test.h>
 #include "../include/stats.h"
 
 /**
@@ -84,26 +85,6 @@ static void print_special_results(void) {
 }
 
 /**
- * Counts the bytes of the file that received the standard error, and removes it.
- *
- * @return long
- *   The number of bytes, or -1 when the file can't be read.
- */
-static long count_captured_bytes(void) {
-  FILE *capture = fopen(ERROR_CAPTURE_FILE, "rb");
-  if (capture == NULL) {
-    return -1;
-  }
-  long bytes = 0;
-  while (fgetc(capture) != EOF) {
-    bytes++;
-  }
-  fclose(capture);
-  (void)remove(ERROR_CAPTURE_FILE);
-  return bytes;
-}
-
-/**
  * Makes every refused call of the library with the standard error in a file, and
  * prints how many bytes came there: none.
  *
@@ -115,8 +96,7 @@ static long count_captured_bytes(void) {
  *   EXIT_FAILURE.
  */
 int main(void) {
-  FILE *redirected = freopen(ERROR_CAPTURE_FILE, "w", stderr);
-  if (redirected == NULL) {
+  if (unit_test_capture_errors(ERROR_CAPTURE_FILE) != 0) {
     printf("The standard error can't go to a file.\n");
     return EXIT_FAILURE;
   }
@@ -124,8 +104,8 @@ int main(void) {
   print_wilson_refusals();
   print_percentile_refusals();
   print_special_results();
-  fflush(stderr);
-  long bytes = count_captured_bytes();
-  printf("bytes on the standard error: %ld\n", bytes);
+  const long byte_count = unit_test_count_captured(ERROR_CAPTURE_FILE);
+  (void)remove(ERROR_CAPTURE_FILE);
+  printf("bytes on the standard error: %ld\n", byte_count);
   return EXIT_SUCCESS;
 }

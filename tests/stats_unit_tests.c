@@ -2,8 +2,8 @@
  * @file stats_unit_tests.c
  * @brief The unit tests of the stats functions.
  *
- * They check the combinatorics against the known answers — the standard
- * counts, the small values of Pascal's triangle and the edge values —
+ * They check the combinatorics against the known answers (the standard
+ * counts, the small values of Pascal's triangle and the edge values),
  * the overflow boundary, the Pascal identity and the symmetry; the
  * chi-square statistic against the hand-computed exact answers, the
  * perfect fit, the empty case, the invalid input and the
@@ -60,6 +60,9 @@ struct combination_answer {
   size_t expected;
 };
 
+/**
+ * The rows of the known answers.
+ */
 static const struct combination_answer combination_answers[] = {
   {43, 5, 962598},
   {43, 2, 903},
@@ -81,8 +84,8 @@ static const size_t combination_answer_count = sizeof(combination_answers) / siz
 
 /**
  * The counts of the chi-square known answers, hand-computed. Every
- * expected statistic is exact in binary — an integer, or a dyadic
- * fraction with a power-of-two denominator — so each term's division and
+ * expected statistic is exact in binary, an integer or a dyadic
+ * fraction with a power-of-two denominator, so each term's division and
  * the sum are exact, and the test compares exactly.
  */
 static const double two_categories_observed[] = {6.0, 2.0};
@@ -159,8 +162,8 @@ static const size_t chi_square_answer_count = sizeof(chi_square_answers) / sizeo
 
 /**
  * The known answers of Holm's procedure, hand-computed from Holm 1979's
- * sorted step-down, p~(i) = max over j ≤ i of (m − j + 1) · p(j), capped
- * at 1. Every p-value is dyadic — a power-of-two fraction — and the
+ * sorted step-down, p~(i) = max over j <= i of (m - j + 1) * p(j), capped
+ * at 1. Every p-value is dyadic, a power-of-two fraction, and the
  * multipliers are the small test counts, so every term and the largest
  * are exact in binary, and the test compares exactly. The rows carry
  * the ties, the cap at 1 and the kept order: in the reversed row the
@@ -170,33 +173,63 @@ static const size_t chi_square_answer_count = sizeof(chi_square_answers) / sizeo
 static const double one_test_p_values[] = {0.25};
 static const double one_test_adjusted[] = {0.25};
 
+/**
+ * Two tests, the smallest first.
+ */
 static const double two_tests_p_values[] = {0.0625, 0.5};
 static const double two_tests_adjusted[] = {0.125, 0.5};
 
+/**
+ * Two tests whose adjustments meet.
+ */
 static const double meeting_point_p_values[] = {0.125, 0.25};
 static const double meeting_point_adjusted[] = {0.25, 0.25};
 
+/**
+ * Three tests, with the running largest term over them.
+ */
 static const double three_step_p_values[] = {0.125, 0.25, 0.375};
 static const double three_step_adjusted[] = {0.375, 0.5, 0.5};
 
+/**
+ * Three equal p-values.
+ */
 static const double equal_p_values[] = {0.25, 0.25, 0.25};
 static const double equal_adjusted[] = {0.75, 0.75, 0.75};
 
+/**
+ * A tie among them.
+ */
 static const double tie_among_p_values[] = {0.5, 0.25, 0.25};
 static const double tie_adjusted[] = {0.75, 0.75, 0.75};
 
+/**
+ * The cap at 1.
+ */
 static const double capped_p_values[] = {0.5, 0.5, 0.5};
 static const double capped_adjusted[] = {1.0, 1.0, 1.0};
 
+/**
+ * A family that is ordered already.
+ */
 static const double ordered_p_values[] = {0.015625, 0.03125, 0.0625};
 static const double ordered_adjusted[] = {0.046875, 0.0625, 0.0625};
 
+/**
+ * The same family reversed.
+ */
 static const double reversed_p_values[] = {0.0625, 0.03125, 0.015625};
 static const double reversed_adjusted[] = {0.0625, 0.0625, 0.046875};
 
+/**
+ * Six tests.
+ */
 static const double six_tests_p_values[] = {0.03125, 0.5, 0.125, 0.0625, 0.25, 0.375};
 static const double six_tests_adjusted[] = {0.1875, 0.75, 0.5, 0.3125, 0.75, 0.75};
 
+/**
+ * A p-value of 0.
+ */
 static const double zero_p_values[] = {0.0, 0.5};
 static const double zero_adjusted[] = {0.0, 0.5};
 
@@ -364,8 +397,8 @@ static const size_t wilson_answer_count = sizeof(wilson_answers) / sizeof(wilson
 /**
  * The Wilson edge answers: the edges of the proportion's range, no
  * successes and all of them, at the smallest trials and at 7, 10 and
- * 100. At the edges the ends are exactly 0 and 1 — the formula's own
- * exact values there — and the tests assert them exactly; the other
+ * 100. At the edges the ends are exactly 0 and 1, the formula's own
+ * exact values there, and the tests assert them exactly; the other
  * end compares within the absolute tolerance below.
  *
  * In the last three cases the formula alone leaves [0, 1] by a last bit:
@@ -408,7 +441,7 @@ static const size_t wilson_edge_answer_count = sizeof(wilson_edge_answers) / siz
 
 /**
  * A Wilson symmetry case: the interval's counts and the case's name. The
- * mirrored pair — the same trials with the mirrored successes, n − k — is
+ * mirrored pair, the same trials with the mirrored successes, n - k, is
  * computed from the row, as the combinations' symmetry check computes
  * its mirror.
  */
@@ -522,7 +555,7 @@ static int check_combination_known_answers(void) {
 /**
  * Check the overflow boundary: C(66, 33), the largest central binomial
  * coefficient that fits in size_t, must be exact, and C(68, 34), the
- * next, does not fit and gives 0 — the documented meaning of 0 besides
+ * next, does not fit and gives 0, the documented meaning of 0 besides
  * k > n.
  *
  * Prints one PASS or FAIL line per case.
@@ -556,7 +589,7 @@ static int check_combination_overflow(void) {
 
 /**
  * Check the largest n, SIZE_MAX, with a k near it and a k near 0: C(n, k) and
- * C(n, n − k) are the same number, so both must come back at once.
+ * C(n, n - k) are the same number, so both must come back at once.
  *
  * A count over all of k would take centuries here, and never end for the
  * largest k.
@@ -584,7 +617,7 @@ static int check_combination_largest_n(void) {
 }
 
 /**
- * Check the Pascal identity C(n, k) = C(n − 1, k − 1) + C(n − 1, k) over
+ * Check the Pascal identity C(n, k) = C(n - 1, k - 1) + C(n - 1, k) over
  * the small n: every row of the triangle must be the sum of the two
  * above it.
  *
@@ -615,7 +648,7 @@ static int check_pascal_identity(void) {
 }
 
 /**
- * Check the symmetry C(n, k) = C(n, n − k) over the small n: the
+ * Check the symmetry C(n, k) = C(n, n - k) over the small n: the
  * incremental product must give the same value whichever end of the
  * triangle it climbs.
  *
@@ -815,7 +848,7 @@ static int check_chi_square_zero_expected(void) {
 
 /**
  * Check the Holm known answers: each row's adjusted p-values must match
- * their hand-computed values exactly — every value is dyadic and its
+ * their hand-computed values exactly: every value is dyadic and its
  * products exact in binary.
  *
  * Prints one PASS or FAIL line per row.
@@ -901,7 +934,7 @@ static int check_holm_refusals(void) {
 
 /**
  * Check the empty case: count 0 gives nothing to do, with success, also
- * with NULL arrays — there are no tests to adjust and nothing to write.
+ * with NULL arrays: there are no tests to adjust and nothing to write.
  *
  * Prints one PASS or FAIL line per case.
  *
@@ -991,7 +1024,7 @@ static int count_holm_order_failures(const struct holm_answer *row, const double
 /**
  * Check the Holm bounds and order over every known-answer row: each
  * adjusted p-value must be at least its own raw p-value and at most 1,
- * and the order must hold — when one raw p-value is at most another, its
+ * and the order must hold: when one raw p-value is at most another, its
  * adjusted value is at most the other's. Every value in the table is
  * exact in binary, so every comparison here is exact.
  *
@@ -1129,8 +1162,8 @@ static int wilson_ends_outside_unit_interval(double ci_low, double ci_high) {
 
 /**
  * Check the Wilson edge answers: each interval's ends must stay inside
- * [0, 1], the clamp's guarantee; the edge end — the lower end with no
- * successes, the upper end with all the successes — must be exactly 0
+ * [0, 1], the clamp's guarantee; the edge end (the lower end with no
+ * successes, the upper end with all the successes) must be exactly 0
  * or exactly 1, the formula's own exact values there, asserted with no
  * tolerance; and the other end must match its reference within the
  * absolute 1e-12.
@@ -1242,9 +1275,9 @@ static int check_wilson_refusals(void) {
 
 /**
  * Check the Wilson symmetry: the interval of k successes in n trials
- * mirrors the interval of n − k around 0.5 — its lower end equals
+ * mirrors the interval of n - k around 0.5: its lower end equals
  * 1 minus the mirrored pair's upper end, and its upper end 1 minus the
- * mirrored pair's lower end — within the absolute 1e-12, the ends having
+ * mirrored pair's lower end, within the absolute 1e-12, the ends having
  * passed through sqrt.
  *
  * Prints one PASS or FAIL line per pair.
@@ -1343,7 +1376,7 @@ static int check_wilson_containment(void) {
 
 /**
  * Check the Wilson narrowing: at the same proportion, more trials give a
- * narrower interval — the width at 50 of 100 is below the width at 25 of
+ * narrower interval: the width at 50 of 100 is below the width at 25 of
  * 50, strictly.
  *
  * Prints one PASS or FAIL line.

@@ -4,9 +4,10 @@
 |---|---|
 | ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/adrian-tech-enthusiast/libstats/actions/workflows/unit-tests.yml) |
 
-A C library with four functions for statistics: the number of combinations, the chi-square
-statistic, the Holm adjustment for several tests, and the Wilson interval. The number of
-combinations is exact. The other three calculate with `double`.
+A C library for statistics: the number of combinations, the chi-square statistic, the Holm
+adjustment for several tests, the Wilson interval, percentiles, and p-values from simulations. The
+statistics follow published papers, such as [Holm's of 1979](https://www.jstor.org/stable/4615733) and
+[Wilson's of 1927](https://doi.org/10.1080/01621459.1927.10502953).
 
 ## Features
 
@@ -21,7 +22,29 @@ combinations is exact. The other three calculate with `double`.
   rounding moves it, and the result is always one of the values.
 - **P-values that are never 0:** `stats_monte_carlo_p_value()` counts the observed value as one of
   the results, and sees a tie also when the last bits differ.
-- **No allocation and no state:** all six only calculate.
+- **No allocation and no state:** every function only calculates, with `double`, or exactly with whole
+  numbers.
+
+## Standards and papers
+
+| Source | What the library takes from it | Where |
+|---|---|---|
+| Karl Pearson, [On the criterion that a given system of deviations from the probable in the case of a correlated system of variables is such that it can be reasonably supposed to have arisen from random sampling](https://doi.org/10.1080/14786440009463897) (Philosophical Magazine, 1900) | the chi-square statistic | `stats_chi_square()` |
+| Sture Holm, [A simple sequentially rejective multiple test procedure](https://www.jstor.org/stable/4615733) (Scandinavian Journal of Statistics, 1979) | the procedure, as one adjusted p-value for each test | `stats_holm_adjust()` |
+| Edwin B. Wilson, [Probable inference, the law of succession, and statistical inference](https://doi.org/10.1080/01621459.1927.10502953) (Journal of the American Statistical Association, 1927) | the interval of a proportion | `stats_wilson_interval()` |
+| Rob J. Hyndman and Yanan Fan, [Sample quantiles in statistical packages](https://doi.org/10.1080/00031305.1996.10473566) (The American Statistician, 1996), definition 1 | the percentile by the nearest rank | `stats_percentile()` |
+| Belinda Phipson and Gordon K. Smyth, [Permutation p-values should never be zero](https://doi.org/10.2202/1544-6115.1585) (Statistical Applications in Genetics and Molecular Biology, 2010; also on [arXiv](https://arxiv.org/abs/1603.05766)), section 4 | the p-value (b + 1) / (m + 1) | `stats_monte_carlo_p_value()` |
+| Anthony C. Davison and David V. Hinkley, [Bootstrap methods and their application](https://doi.org/10.1017/CBO9780511802843) (Cambridge University Press, 1997), chapter 4 | the same p-value | `stats_monte_carlo_p_value()` |
+
+What is different:
+
+- Holm's procedure rejects one test after the other. Here each test gets its adjusted p-value, and those
+  at or below your level are the tests that the procedure rejects.
+- The Wilson interval has one level of confidence, 95%.
+- Section 4 of Phipson and Smyth assumes that no two values are equal. `stats_monte_carlo_p_value()`
+  counts a value that is equal, or closer than your tolerance.
+
+`stats_combinations()` follows no paper: it computes the definition of C(n, k).
 
 ## Requirements
 
@@ -31,12 +54,12 @@ You need a C compiler, such as `gcc` or `clang`.
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libstats/releases). These commands install
-version 1.0.0:
+version 1.1.0:
 
 1. Download the library and its header:
 
    ```bash
-   VERSION=v1.0.0
+   VERSION=v1.1.0
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libstats/releases/download/$VERSION/libstats.so -o /usr/local/lib/libstats.so
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libstats/$VERSION/include/stats.h -o /usr/local/include/stats.h
    ```

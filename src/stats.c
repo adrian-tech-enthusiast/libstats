@@ -4,8 +4,8 @@
  * chi-square statistic, Holm's procedure, the Wilson score interval,
  * percentiles and p-values from simulations.
  *
- * The combinatorics compute C(n, k) by the incremental product
- * Π (n − s + i) / i up to s, the smaller of k and n − k, each step reduced
+ * The combinatorics compute C(n, k) as the product of (n - s + i) / i for i
+ * up to s, the smaller of k and n - k, each step reduced
  * by the gcd so its product is the next running value itself and is
  * checked before it is formed; the chi-square statistic sums the bins'
  * squared deviations over their expected counts, Pearson's form, and
@@ -13,7 +13,7 @@
  * Holm's procedure gives each test's adjusted p-value as the largest
  * term of the sorted step-down over the p-values at or below its own,
  * capped at 1; the Wilson score interval is the formula's center
- * ± half-width at the 95% normal quantile, both ends clamped to
+ * +/- half-width at the 95% normal quantile, both ends clamped to
  * [0, 1]; the percentile is the value of the nearest rank, found by
  * counting instead of sorting; and the p-value counts the simulated
  * values at or above the observed one. Tested with the known answers of
@@ -68,7 +68,7 @@ size_t stats_combinations(size_t n, size_t k) {
     return 0;
   }
 
-  // C(n, k) and C(n, n − k) are the same number: count to the smaller of the
+  // C(n, k) and C(n, n - k) are the same number: count to the smaller of the
   // two. The running value at least doubles with each step then, so the loop
   // ends early, with the result or because it does not fit.
   size_t steps = k;
@@ -76,22 +76,22 @@ size_t stats_combinations(size_t n, size_t k) {
     steps = n - k;
   }
 
-  // The running value: C(n − steps + i, i) after step i, starting at
-  // 1 = C(n − steps, 0).
+  // The running value: C(n - steps + i, i) after step i, starting at
+  // 1 = C(n - steps, 0).
   size_t result = 1;
 
-  // The incremental product C(n, k) = Π (n − steps + i) / i, each step exact
-  // and its product checked before it is formed.
+  // C(n, k) is the product of (n - steps + i) / i. Each step is exact, and its
+  // product is checked before it is formed.
   for (size_t i = 1; i <= steps; i++) {
-    // The step's factor, the identity C(m, i) = C(m − 1, i − 1) · m / i:
-    // result · factor is a multiple of i, so the step's value is
-    // result · factor / i, the next running value.
+    // The step's factor, the identity C(m, i) = C(m - 1, i - 1) * m / i:
+    // result * factor is a multiple of i, so the step's value is
+    // result * factor / i, the next running value.
     size_t factor = n - steps + i;
 
     // Reduce before multiplying, so the product is the next running
-    // value itself, at most C(n, k), and never the oversized result ·
+    // value itself, at most C(n, k), and never the oversized result *
     // factor: with g = gcd(result, i), result / g is exact, and so is
-    // factor / (i / g), because i divides result · factor and the two
+    // factor / (i / g), because i divides result * factor and the two
     // reduced parts share no factor.
     size_t shared_factor = greatest_common_divisor(result, i);
     size_t reduced_result = result / shared_factor;
@@ -105,7 +105,7 @@ size_t stats_combinations(size_t n, size_t k) {
       return 0;
     }
 
-    // The next running value, C(n − steps + i, i): it fits, by the check.
+    // The next running value, C(n - steps + i, i): it fits, by the check.
     result = reduced_result * reduced_factor;
   }
 
@@ -327,7 +327,7 @@ int stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count
 
 /**
  * The Wilson interval's center, the formula's first part (Wilson 1927):
- *   center = (p + z²/(2n)) / (1 + z²/n)
+ *   center = (p + z^2/(2n)) / (1 + z^2/n)
  * with p the observed proportion k/n, n the trials and z the 95% normal
  * quantile, WILSON_Z_95.
  *
@@ -340,12 +340,12 @@ int stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count
  *   The center.
  */
 static double wilson_center(double proportion, double trials_as_double) {
-  // The z² over n and the formula's denominator, 1 + z²/n.
+  // The z^2 over n and the formula's denominator, 1 + z^2/n.
   double z_squared = WILSON_Z_95 * WILSON_Z_95;
   double z_squared_over_n = z_squared / trials_as_double;
   double denominator = 1.0 + z_squared_over_n;
 
-  // The center: the proportion plus half of z²/n, over the denominator.
+  // The center: the proportion plus half of z^2/n, over the denominator.
   double z_squared_over_2n = z_squared_over_n / 2.0;
   double center_numerator = proportion + z_squared_over_2n;
   double center = center_numerator / denominator;
@@ -355,7 +355,7 @@ static double wilson_center(double proportion, double trials_as_double) {
 /**
  * The Wilson interval's half-width, the formula's second part (Wilson
  * 1927):
- *   half-width = (z / (1 + z²/n)) · sqrt(p(1 − p)/n + z²/(4n²))
+ *   half-width = (z / (1 + z^2/n)) * sqrt(p(1 - p)/n + z^2/(4n^2))
  * with p the observed proportion k/n, n the trials and z the 95% normal
  * quantile, WILSON_Z_95.
  *
@@ -368,12 +368,12 @@ static double wilson_center(double proportion, double trials_as_double) {
  *   The half-width.
  */
 static double wilson_half_width(double proportion, double trials_as_double) {
-  // The z² over n and the formula's denominator, 1 + z²/n.
+  // The z^2 over n and the formula's denominator, 1 + z^2/n.
   double z_squared = WILSON_Z_95 * WILSON_Z_95;
   double z_squared_over_n = z_squared / trials_as_double;
   double denominator = 1.0 + z_squared_over_n;
 
-  // The variance term, p(1 − p)/n, then z²/(4n²): their sum is the
+  // The variance term, p(1 - p)/n, then z^2/(4n^2): their sum is the
   // square root's inside.
   double complement = 1.0 - proportion;
   double variance_numerator = proportion * complement;
@@ -431,7 +431,7 @@ int stats_wilson_interval(size_t successes, size_t trials, double *ci_low_out, d
 
   // The Wilson score interval (Wilson 1927): the observed proportion
   // k/n, then the formula's center and half-width, each in its own
-  // helper; the interval is center ± half-width, both ends clamped to
+  // helper; the interval is center +/- half-width, both ends clamped to
   // [0, 1].
   double trials_as_double = (double)trials;
 
@@ -550,8 +550,9 @@ int stats_percentile(const double *values, size_t count, size_t percent, double 
     highest = (place > highest) ? place : highest;
   }
 
-  // The rank: percent * count / 100, rounded up. The hundreds and the rest are
-  // counted apart, because percent * count could be too large for a size_t.
+  // The rank: percent * count / 100, rounded up (definition 1 of Hyndman and
+  // Fan, 1996). The hundreds and the rest are counted apart, because percent *
+  // count could be too large for a size_t.
   const size_t rank_of_hundreds = (count / 100) * percent;
   const size_t rank_of_rest = ((count % 100) * percent + 99) / 100;
   const size_t rank = rank_of_hundreds + rank_of_rest;
@@ -598,6 +599,7 @@ double stats_monte_carlo_p_value(double observed, const double *simulated, size_
     }
   }
 
-  // The observed value counts as one of the results, so the p-value is never 0.
+  // The observed value counts as one of the results, so the p-value is never 0
+  // (Phipson and Smyth, 2010, section 4).
   return (1.0 + (double)at_or_above) / (1.0 + (double)count);
 }
