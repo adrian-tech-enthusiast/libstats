@@ -367,6 +367,11 @@ static const size_t wilson_answer_count = sizeof(wilson_answers) / sizeof(wilson
  * 100. At the edges the ends are exactly 0 and 1 — the formula's own
  * exact values there — and the tests assert them exactly; the other
  * end compares within the absolute tolerance below.
+ *
+ * In the last three cases the formula alone leaves [0, 1] by a last bit:
+ * below 0 for no success in 27 trials, above 1 for all 16 trials, and above
+ * 1 for one failure in 2661600919529221 trials. Only the last one keeps
+ * what the clamp gives, because it is none of the two exact edges.
  */
 static const struct wilson_answer wilson_edge_answers[] = {
   {0, 1, 0.0, 0.79345068562276255, "no success in the smallest family"},
@@ -377,6 +382,9 @@ static const struct wilson_answer wilson_edge_answers[] = {
   {10, 10, 0.72246720013711074, 1.0, "all 10 trials"},
   {0, 100, 0.0, 0.036993498206985678, "no success in 100 trials"},
   {100, 100, 0.96300650179301428, 1.0, "all 100 trials"},
+  {0, 27, 0.0, 0.12455502974186707, "no success in 27 trials"},
+  {16, 16, 0.80639231946556356, 1.0, "all 16 trials"},
+  {2661600919529220, 2661600919529221, 0.99999999999999789, 0.99999999999999989, "one failure in 2661600919529221 trials"},
 };
 
 /**
