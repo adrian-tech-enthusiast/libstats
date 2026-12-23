@@ -45,16 +45,40 @@ static void print_wilson_refusals(void) {
 }
 
 /**
- * Makes the calls that the other two functions answer with a special value, and
+ * Makes every call that stats_percentile() refuses, and prints what it returns.
+ */
+static void print_percentile_refusals(void) {
+  double percentile = 0.0;
+  const double value = 1.0;
+  const double not_finite = INFINITY;
+  int no_values = stats_percentile(NULL, 1, 50, &percentile);
+  int empty = stats_percentile(&value, 0, 50, &percentile);
+  int too_small = stats_percentile(&value, 1, 0, &percentile);
+  int too_large = stats_percentile(&value, 1, 101, &percentile);
+  int infinite = stats_percentile(&not_finite, 1, 50, &percentile);
+  int no_output = stats_percentile(&value, 1, 50, NULL);
+  printf("stats_percentile, no array: %d\n", no_values);
+  printf("stats_percentile, no values: %d\n", empty);
+  printf("stats_percentile, 0 percent: %d\n", too_small);
+  printf("stats_percentile, 101 percent: %d\n", too_large);
+  printf("stats_percentile, an infinite value: %d\n", infinite);
+  printf("stats_percentile, no output: %d\n", no_output);
+}
+
+/**
+ * Makes the calls that the other three functions answer with a special value, and
  * prints that value.
  */
 static void print_special_results(void) {
   const double count = 1.0;
   double no_observed = stats_chi_square(NULL, &count, 1);
   int is_nan = (isnan(no_observed) != 0);
+  double no_simulated = stats_monte_carlo_p_value(1.0, NULL, 1, 0.0);
+  int is_p_value_nan = (isnan(no_simulated) != 0);
   size_t too_many_chosen = stats_combinations(1, 2);
   size_t too_large = stats_combinations(SIZE_MAX, 2);
   printf("stats_chi_square, no observed counts, NAN: %d\n", is_nan);
+  printf("stats_monte_carlo_p_value, no simulated values, NAN: %d\n", is_p_value_nan);
   printf("stats_combinations, more chosen than there are: %zu\n", too_many_chosen);
   printf("stats_combinations, too large a result: %zu\n", too_large);
 }
@@ -98,6 +122,7 @@ int main(void) {
   }
   print_holm_refusals();
   print_wilson_refusals();
+  print_percentile_refusals();
   print_special_results();
   fflush(stderr);
   long bytes = count_captured_bytes();
