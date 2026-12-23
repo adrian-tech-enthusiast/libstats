@@ -1,0 +1,152 @@
+/**
+ * @file p_value_unit_tests.c
+ * @brief The unit tests of stats_monte_carlo_p_value().
+ *
+ * Each expected value is a fraction worked out by hand: 1 and the simulated
+ * values at or above the observed one, over 1 and their number.
+ */
+
+#include <float.h>
+#include <math.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include "../include/stats.h"
+#include "p_value_unit_tests.h"
+
+/**
+ * The number of simulated values in each case.
+ */
+#define SIMULATED_COUNT 3
+
+/**
+ * A tolerance that is exact in a double, and a much smaller step.
+ */
+#define TOLERANCE 0x1.0p-10
+#define SMALL_STEP 0x1.0p-30
+
+/**
+ * One observed value with its simulated ones.
+ */
+struct p_value_answer {
+  /**
+   * What the case is, for the pass or fail line.
+   *
+   * @var const char *name.
+   */
+  const char *name;
+
+  /**
+   * The observed value.
+   *
+   * @var double observed.
+   */
+  double observed;
+
+  /**
+   * The simulated values.
+   *
+   * @var double simulated[SIMULATED_COUNT].
+   */
+  double simulated[SIMULATED_COUNT];
+
+  /**
+   * The tolerance for a tie.
+   *
+   * @var double tie_tolerance.
+   */
+  double tie_tolerance;
+
+  /**
+   * The p-value: 0.25, 0.5, 0.75 or 1 for none, one, two or three values at or
+   * above the observed one.
+   *
+   * @var double expected.
+   */
+  double expected;
+};
+
+/**
+ * The known answers. The tolerance is for numbers around 1, so it is 4 times as
+ * wide for 4 and -4, and as wide as it is for 0.5 and 0.
+ */
+static const struct p_value_answer p_value_answers[] = {
+  {"no value above", 2.0, {1.0, 0.0, -5.0}, 0.0, 0.25},
+  {"one value above", 2.0, {1.0, 3.0, -5.0}, 0.0, 0.5},
+  {"all values above", 2.0, {3.0, 4.0, 5.0}, 0.0, 1.0},
+  {"an exact tie", 2.0, {2.0, 1.0, 1.0}, 0.0, 0.5},
+  {"a tie one last bit below", 1.0, {1.0 - DBL_EPSILON / 2.0, 0.0, 0.0}, 1e-12, 0.5},
+  {"one last bit below without a tolerance", 1.0, {1.0 - DBL_EPSILON / 2.0, 0.0, 0.0}, 0.0, 0.25},
+  {"at the tolerance and just outside, for 4", 4.0, {4.0 - 4.0 * TOLERANCE, 4.0 - 4.0 * TOLERANCE - SMALL_STEP, 0.0}, TOLERANCE, 0.5},
+  {"at the tolerance and just outside, for -4", -4.0, {-4.0 - 4.0 * TOLERANCE, -4.0 - 4.0 * TOLERANCE - SMALL_STEP, -9.0}, TOLERANCE, 0.5},
+  {"at the tolerance and just outside, for 0.5", 0.5, {0.5 - TOLERANCE, 0.5 - TOLERANCE - SMALL_STEP, -9.0}, TOLERANCE, 0.5},
+  {"at the tolerance and just outside, for 0", 0.0, {-TOLERANCE, -TOLERANCE - SMALL_STEP, -9.0}, TOLERANCE, 0.5},
+  {"+infinity ties with itself only", INFINITY, {INFINITY, DBL_MAX, 0.0}, TOLERANCE, 0.5},
+  {"+infinity without a tolerance", INFINITY, {INFINITY, DBL_MAX, 0.0}, 0.0, 0.5},
+  {"every number is at or above -infinity", -INFINITY, {-INFINITY, -DBL_MAX, 0.0}, TOLERANCE, 1.0},
+  {"simulated infinities", 1.0, {INFINITY, -INFINITY, 0.0}, TOLERANCE, 0.5},
+  {"a simulated NaN is not above", 1.0, {NAN, 2.0, 0.0}, TOLERANCE, 0.5},
+  {"a simulated NaN is not above -infinity", -INFINITY, {NAN, 2.0, 0.0}, TOLERANCE, 0.75},
+};
+
+/**
+ * Print the result of one check.
+ *
+ * @param int is_right
+ *   1 when the check passed, otherwise 0.
+ * @param const char *name
+ *   What the check is.
+ * @param double p_value
+ *   The p-value that the library gave.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int report(int is_right, const char *name, double p_value) {
+  printf("%s: stats_monte_carlo_p_value, %s: %g\n", (is_right == 1) ? "PASS" : "FAIL", name, p_value);
+  return (is_right == 1) ? 0 : 1;
+}
+
+/**
+ * Check one call that must give NaN.
+ *
+ * @param double observed
+ *   The observed value.
+ * @param const double *simulated
+ *   The simulated values.
+ * @param size_t count
+ *   Their number.
+ * @param double tie_tolerance
+ *   The tolerance for a tie.
+ * @param const char *name
+ *   What is refused.
+ *
+ * @return int
+ *   0 when the result is NaN, otherwise 1.
+ */
+static int check_gives_nan(double observed, const double *simulated, size_t count, double tie_tolerance, const char *name) {
+  const double p_value = stats_monte_carlo_p_value(observed, simulated, count, tie_tolerance);
+  const int is_nan = (isnan(p_value) != 0) ? 1 : 0;
+  return report(is_nan, name, p_value);
+}
+
+/** {@inheritdoc} */
+int run_p_value_unit_tests(void) {
+  // Run every check; one failure does not hide the ones after it.
+  int failures = 0;
+  for (size_t i = 0; i < sizeof(p_value_answers) / sizeof(p_value_answers[0]); i++) {
+    const struct p_value_answer *answer = &p_value_answers[i];
+    const double p_value = stats_monte_carlo_p_value(answer->observed, answer->simulated, SIMULATED_COUNT, answer->tie_tolerance);
+    failures += report(p_value == answer->expected, answer->name, p_value);
+  }
+  const double simulated[SIMULATED_COUNT] = {1.0, 2.0, 3.0};
+  const double without_simulations = stats_monte_carlo_p_value(9.0, simulated, 0, 0.0);
+  failures += report(without_simulations == 1.0, "no simulations give 1", without_simulations);
+  failures += check_gives_nan(NAN, simulated, SIMULATED_COUNT, 0.0, "an observed NaN");
+  failures += check_gives_nan(1.0, NULL, SIMULATED_COUNT, 0.0, "no array");
+  failures += check_gives_nan(1.0, NULL, 0, 0.0, "no array and no simulations");
+  failures += check_gives_nan(1.0, simulated, SIMULATED_COUNT, -TOLERANCE, "a negative tolerance");
+  failures += check_gives_nan(1.0, simulated, SIMULATED_COUNT, NAN, "a tolerance of NaN");
+  failures += check_gives_nan(1.0, simulated, SIMULATED_COUNT, INFINITY, "an infinite tolerance");
+  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+}

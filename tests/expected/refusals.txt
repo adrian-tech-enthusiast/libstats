@@ -8,7 +8,14 @@ stats_wilson_interval, no trials: 1
 stats_wilson_interval, more successes than trials: 1
 stats_wilson_interval, no lower end: 1
 stats_wilson_interval, no upper end: 1
+stats_percentile, no array: 1
+stats_percentile, no values: 1
+stats_percentile, 0 percent: 1
+stats_percentile, 101 percent: 1
+stats_percentile, an infinite value: 1
+stats_percentile, no output: 1
 stats_chi_square, no observed counts, NAN: 1
+stats_monte_carlo_p_value, no simulated values, NAN: 1
 stats_combinations, more chosen than there are: 0
 stats_combinations, too large a result: 0
 bytes on the standard error: 0
