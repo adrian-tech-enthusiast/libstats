@@ -636,7 +636,8 @@ int stats_percentile(const double *values, size_t count, size_t percent, double 
  *   The tolerance, for a value of the size 1 or less.
  *
  * @return double
- *   The largest distance of a tie. 0 for an infinite value, which has no neighbours.
+ *   The largest distance of a tie; infinite when it doesn't fit in a double. 0 for an
+ *   infinite value, which has no neighbours.
  */
 static double tie_distance(double observed, double tie_tolerance) {
   if (!isfinite(observed)) {
@@ -678,6 +679,9 @@ double stats_monte_carlo_p_value(double observed, const double *simulated, size_
     return NAN;
   }
   double largest_distance = tie_distance(observed, tie_tolerance);
+  if (!isfinite(largest_distance)) {
+    return NAN;
+  }
   size_t at_or_above = 0;
   for (size_t i = 0; i < count; i++) {
     if (is_at_or_above(simulated[i], observed, largest_distance)) {

@@ -85,6 +85,8 @@ static const struct p_value_answer p_value_answers[] = {
   {"+infinity ties with itself only", INFINITY, {INFINITY, DBL_MAX, 0.0}, TOLERANCE, 0.5},
   {"+infinity without a tolerance", INFINITY, {INFINITY, DBL_MAX, 0.0}, 0.0, 0.5},
   {"every number is at or above -infinity", -INFINITY, {-INFINITY, -DBL_MAX, 0.0}, TOLERANCE, 1.0},
+  {"the largest tolerance makes no tie with -infinity", 1.0, {-INFINITY, 2.0, 3.0}, DBL_MAX, 0.75},
+  {"any finite tolerance does for +infinity", INFINITY, {INFINITY, DBL_MAX, 0.0}, DBL_MAX, 0.5},
   {"simulated infinities", 1.0, {INFINITY, -INFINITY, 0.0}, TOLERANCE, 0.5},
   {"a simulated NaN is not above", 1.0, {NAN, 2.0, 0.0}, TOLERANCE, 0.5},
   {"a simulated NaN is not above -infinity", -INFINITY, {NAN, 2.0, 0.0}, TOLERANCE, 0.75},
@@ -133,5 +135,6 @@ int run_p_value_unit_tests(void) {
   failures += check_gives_nan(1.0, simulated, SIMULATED_COUNT, -TOLERANCE, "a negative tolerance");
   failures += check_gives_nan(1.0, simulated, SIMULATED_COUNT, NAN, "a tolerance of NaN");
   failures += check_gives_nan(1.0, simulated, SIMULATED_COUNT, INFINITY, "an infinite tolerance");
+  failures += check_gives_nan(2.0, simulated, SIMULATED_COUNT, DBL_MAX, "a tolerance that is too large for the observed value");
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

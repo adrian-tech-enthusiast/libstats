@@ -198,7 +198,8 @@ or at most `tie_tolerance` · max(1, |observed|) below it (Davison and Hinkley, 
 Smyth, 2010).
 
 `count == 0` gives 1, whatever the array. A NULL array with values to read, an observed NaN, and a
-tolerance that is negative or not finite give `NAN`.
+tolerance that is negative or not finite give `NAN`. So does a tolerance that is too large for a
+finite observed value: its product with max(1, |observed|) has to fit in a `double`.
 
 ## Contributing
 

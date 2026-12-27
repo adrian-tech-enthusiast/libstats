@@ -185,7 +185,8 @@ int stats_percentile(const double *values, size_t count, size_t percent, double 
  *
  * @return double
  *   The p-value, above 0 and at most 1; 1 for a count of 0. NAN for an observed NaN, a
- *   NULL array, or a tolerance that is negative or not finite.
+ *   NULL array, or a tolerance that is negative or not finite. For a finite observed
+ *   value, NAN also when tie_tolerance * max(1, |observed|) doesn't fit in a double.
  *
  * @see https://doi.org/10.2202/1544-6115.1585
  *   Phipson, B. and Smyth, G. K. (2010). Permutation P-values should never be zero:
