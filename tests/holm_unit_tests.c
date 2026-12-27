@@ -217,7 +217,7 @@ static int check_refused_p_value(const char *name, double p_value) {
   double adjusted[] = {UNTOUCHED, UNTOUCHED};
   int status = stats_holm_adjust(p_values, 2, adjusted);
   int is_untouched = adjusted[0] == UNTOUCHED && adjusted[1] == UNTOUCHED;
-  return unit_test_report("stats_holm_adjust()", status == 1 && is_untouched, name);
+  return unit_test_report("stats_holm_adjust()", status == 1 && is_untouched != 0, name);
 }
 
 /**
@@ -257,7 +257,7 @@ static int check_overlap(void) {
   int failures = unit_test_report("stats_holm_adjust()", same == 1, "one array for the input and the output is refused");
   failures += unit_test_report("stats_holm_adjust()", behind == 1, "an output that starts inside the input is refused");
   failures += unit_test_report("stats_holm_adjust()", before == 1, "an input that starts inside the output is refused");
-  failures += unit_test_report("stats_holm_adjust()", is_untouched, "a refused overlap writes nothing");
+  failures += unit_test_report("stats_holm_adjust()", is_untouched != 0, "a refused overlap writes nothing");
   failures += unit_test_report("stats_holm_adjust()", touching_after == 0, "an output right after the input is accepted");
   failures += unit_test_report("stats_holm_adjust()", touching_before == 0, "an output right before the input is accepted");
   return failures;

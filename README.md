@@ -6,8 +6,8 @@
 
 A C library for statistics: the number of combinations, the chi-square statistic, the Holm
 adjustment for several tests, the Wilson interval, percentiles, and p-values from simulations. The
-statistics follow published papers, such as [Holm's of 1979](https://www.jstor.org/stable/4615733) and
-[Wilson's of 1927](https://doi.org/10.1080/01621459.1927.10502953).
+statistics follow published papers, such as [Holm's of 1979](https://www.jstor.org/stable/4615733)
+and [Wilson's of 1927](https://doi.org/10.1080/01621459.1927.10502953).
 
 ## Features
 
@@ -23,8 +23,8 @@ statistics follow published papers, such as [Holm's of 1979](https://www.jstor.o
 - **P-values that are never 0:** `stats_monte_carlo_p_value()` counts the observed value as one of
   the results, and sees a tie also when the last bits differ. A simulation without a result (a
   `NaN`) gives no p-value.
-- **No allocation and no state:** every function only calculates, with `double`, or exactly with whole
-  numbers.
+- **No allocation and no state:** every function only calculates, with `double`, or exactly with
+  whole numbers.
 
 ## Standards and papers
 
@@ -39,8 +39,8 @@ statistics follow published papers, such as [Holm's of 1979](https://www.jstor.o
 
 What is different:
 
-- Holm's procedure rejects one test after the other. Here each test gets its adjusted p-value, and those
-  at or below your level are the tests that the procedure rejects.
+- Holm's procedure rejects one test after the other. Here each test gets its adjusted p-value, and
+  those at or below your level are the tests that the procedure rejects.
 - The Wilson interval has one level of confidence, 95%.
 - Section 4 of Phipson and Smyth assumes that no two values are equal. `stats_monte_carlo_p_value()`
   counts a value that is equal, or closer than your tolerance.
@@ -155,14 +155,22 @@ Each function is described in [`include/stats.h`](include/stats.h). Those that w
 return a status: 0 is success, and 1 is a refused call, which writes nothing. No function prints
 anything.
 
-### `size_t stats_combinations(size_t item_count, size_t chosen_count)`
+### `stats_combinations()`
+
+```c
+size_t stats_combinations(size_t item_count, size_t chosen_count);
+```
 
 Returns C(n, k), the number of ways to choose k of n items.
 
 More chosen items than there are give 0; none and all of them give 1. The value 0 also means that
 C(n, k) doesn't fit in a `size_t`: the result is exact or refused, never a wrapped integer.
 
-### `double stats_chi_square(const double *observed, const double *expected, size_t count)`
+### `stats_chi_square()`
+
+```c
+double stats_chi_square(const double *observed, const double *expected, size_t count);
+```
 
 Returns Pearson's chi-square statistic over the bins, the sum of (O − E)² / E, one term per bin.
 
@@ -173,7 +181,11 @@ its observed count is above 0. A statistic that doesn't fit in a `double` is `IN
 is one with a difference of more than about 1.3e154, whose square doesn't fit. A difference of less
 than about 1.5e-162 adds 0.
 
-### `int stats_holm_adjust(const double *p_values, size_t count, double *adjusted_out)`
+### `stats_holm_adjust()`
+
+```c
+int stats_holm_adjust(const double *p_values, size_t count, double *adjusted_out);
+```
 
 Writes Holm's (1979) adjusted p-values of a family of tests, in the input's order, and returns 0.
 Each test's adjusted p-value is the largest of (count − k) · w over the p-values w at or below its
@@ -183,7 +195,11 @@ p-values get equal adjusted ones.
 `count == 0` gives success and writes nothing, whatever the arrays. A p-value outside [0, 1] or NaN,
 a NULL array with tests to read, a NULL output, and an output that overlaps the input are refused.
 
-### `int stats_wilson_interval(size_t successes, size_t trials, double *low_out, double *high_out)`
+### `stats_wilson_interval()`
+
+```c
+int stats_wilson_interval(size_t successes, size_t trials, double *low_out, double *high_out);
+```
 
 Writes the two ends of the Wilson score interval of a binomial proportion at 95% confidence, and
 returns 0. With z the 97.5% quantile of the normal distribution, `1.959963984540054`, they are
@@ -191,7 +207,11 @@ center ± half-width, and both are in [0, 1].
 
 0 trials, more successes than trials, a NULL output and one place for both ends are refused.
 
-### `int stats_percentile(const double *values, size_t count, double percent, double *percentile_out)`
+### `stats_percentile()`
+
+```c
+int stats_percentile(const double *values, size_t count, double percent, double *percentile_out);
+```
 
 Writes the k-th smallest value, with k = percent · count / 100 rounded up, and returns 0: the
 nearest rank. The array stays as it is.
@@ -200,7 +220,12 @@ The percentile is from 0.001 to 100, with at most three decimals, so 2.5 and 97.
 95% interval. 0 values, any other percentile, a value that isn't finite and a NULL pointer are
 refused.
 
-### `double stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance)`
+### `stats_monte_carlo_p_value()`
+
+```c
+double stats_monte_carlo_p_value(double observed, const double *simulated, size_t count,
+                                 double tie_tolerance);
+```
 
 Returns (1 + b) / (count + 1), with b the number of simulated values at or above the observed one,
 or at most `tie_tolerance` · max(1, |observed|) below it (Davison and Hinkley, 1997; Phipson and

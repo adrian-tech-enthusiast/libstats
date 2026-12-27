@@ -10,6 +10,7 @@
 #include "holm_unit_tests.h"
 #include "p_value_unit_tests.h"
 #include "percentile_unit_tests.h"
+#include "silence_unit_tests.h"
 #include "wilson_unit_tests.h"
 
 /**
@@ -26,6 +27,7 @@ int main(void) {
     {"stats_wilson_interval()", run_wilson_unit_tests},
     {"stats_percentile()", run_percentile_unit_tests},
     {"stats_monte_carlo_p_value()", run_p_value_unit_tests},
+    {"what the functions print", run_silence_unit_tests},
   };
   return unit_test_run_groups(groups, sizeof(groups) / sizeof(groups[0]), NULL, NULL);
 }
