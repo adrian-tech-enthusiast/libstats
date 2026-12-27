@@ -22,6 +22,22 @@
 #define LARGEST_COUNT 180
 
 /**
+ * How many values the arrays have that are hard to order.
+ */
+#define ORDERED_COUNT 5
+
+/**
+ * The step from one place of an array to the next one, for the mixed order. It is a
+ * prime number that divides none of the counts, so each place is visited once.
+ */
+#define MIXING_STEP 103
+
+/**
+ * Room for the name of a check.
+ */
+#define NAME_SIZE 256
+
+/**
  * A result that no case expects: a refused call must leave it.
  */
 #define UNTOUCHED (-77.0)
@@ -80,16 +96,16 @@ struct percentile_order_case {
   /**
    * The values.
    *
-   * @var double values[5].
+   * @var double values[ORDERED_COUNT].
    */
-  double values[5];
+  double values[ORDERED_COUNT];
 
   /**
    * The values from the smallest to the largest.
    *
-   * @var double sorted[5].
+   * @var double sorted[ORDERED_COUNT].
    */
-  double sorted[5];
+  double sorted[ORDERED_COUNT];
 };
 
 /**
@@ -104,7 +120,7 @@ static const struct percentile_order_case percentile_order_cases[] = {
 };
 
 /**
- * Check one percentile of an array, and that the array stays as it was.
+ * Tell whether a percentile of an array is right, and the array stays as it was.
  *
  * @param const double *values
  *   The values, at most LARGEST_COUNT.
@@ -116,63 +132,76 @@ static const struct percentile_order_case percentile_order_cases[] = {
  */
 static int is_percentile_right(const double *values, const struct percentile_answer *answer) {
   double before[LARGEST_COUNT];
-  const size_t size = answer->count * sizeof(double);
+  size_t size = answer->count * sizeof(double);
   memcpy(before, values, size);
   double percentile = UNTOUCHED;
-  const int status = stats_percentile(values, answer->count, answer->percent, &percentile);
-  const int difference = memcmp(before, values, size);
-  return (status == 0 && percentile == answer->expected && difference == 0) ? 1 : 0;
+  int status = stats_percentile(values, answer->count, answer->percent, &percentile);
+  int difference = memcmp(before, values, size);
+  return status == 0 && percentile == answer->expected && difference == 0;
 }
 
 /**
- * Check the known answers with a sorted, a reversed and a shuffled array.
+ * Check one percentile of an array.
+ *
+ * @param const char *order
+ *   How the values stand in the array.
+ * @param const double *values
+ *   The values, at most LARGEST_COUNT.
+ * @param const struct percentile_answer *answer
+ *   The number of values, the percentile and the expected value.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_percentile(const char *order, const double *values, const struct percentile_answer *answer) {
+  int is_right = is_percentile_right(values, answer);
+  char name[NAME_SIZE];
+  snprintf(name, sizeof(name), "%zu percent of %zu %s values is %g", answer->percent, answer->count, order, answer->expected);
+  return unit_test_report("stats_percentile()", is_right, name);
+}
+
+/**
+ * Check one known answer with the numbers in rising, in falling and in mixed order.
+ *
+ * @param const struct percentile_answer *answer
+ *   The number of values, the percentile and the expected value.
  *
  * @return int
  *   The number of failed checks.
  */
-static int check_known_percentiles(void) {
-  int failures = 0;
-  for (size_t i = 0; i < sizeof(percentile_answers) / sizeof(percentile_answers[0]); i++) {
-    const struct percentile_answer *answer = &percentile_answers[i];
-    double sorted[LARGEST_COUNT];
-    double reversed[LARGEST_COUNT];
-    double shuffled[LARGEST_COUNT];
-    for (size_t j = 0; j < answer->count; j++) {
-      sorted[j] = (double)(j + 1);
-      reversed[answer->count - 1 - j] = (double)(j + 1);
-      // 103 is a prime that divides none of the counts, so this visits each
-      // place once.
-      shuffled[(j * 103) % answer->count] = (double)(j + 1);
-    }
-    const int sorted_is_right = is_percentile_right(sorted, answer);
-    const int reversed_is_right = is_percentile_right(reversed, answer);
-    const int shuffled_is_right = is_percentile_right(shuffled, answer);
-    printf("%zu percent of %zu values, expected %g. ", answer->percent, answer->count, answer->expected);
-    failures += unit_test_report("stats_percentile()", sorted_is_right, "sorted");
-    failures += unit_test_report("stats_percentile()", reversed_is_right, "reversed");
-    failures += unit_test_report("stats_percentile()", shuffled_is_right, "shuffled");
+static int check_known_answer(const struct percentile_answer *answer) {
+  double rising[LARGEST_COUNT];
+  double falling[LARGEST_COUNT];
+  double mixed[LARGEST_COUNT];
+  for (size_t i = 0; i < answer->count; i++) {
+    double value = (double)(i + 1);
+    rising[i] = value;
+    falling[answer->count - 1 - i] = value;
+    mixed[(i * MIXING_STEP) % answer->count] = value;
   }
+  int failures = check_percentile("rising", rising, answer);
+  failures += check_percentile("falling", falling, answer);
+  failures += check_percentile("mixed", mixed, answer);
   return failures;
 }
 
 /**
- * Check every rank of the arrays that are hard to order.
+ * Check every rank of an array that is hard to order.
+ *
+ * @param const struct percentile_order_case *values
+ *   The array.
  *
  * @return int
- *   The number of failed checks.
+ *   0 when the check passed, otherwise 1.
  */
-static int check_order_of_values(void) {
-  int failures = 0;
-  for (size_t i = 0; i < sizeof(percentile_order_cases) / sizeof(percentile_order_cases[0]); i++) {
-    int is_right = 1;
+static int check_order(const struct percentile_order_case *values) {
+  int is_right = 1;
+  for (size_t rank = 1; rank <= ORDERED_COUNT; rank++) {
     // Of five values, 20 percent is the smallest, and 100 percent the largest.
-    for (size_t rank = 1; rank <= 5; rank++) {
-      const struct percentile_answer answer = {.count = 5, .percent = 20 * rank, .expected = percentile_order_cases[i].sorted[rank - 1]};
-      is_right = (is_percentile_right(percentile_order_cases[i].values, &answer) == 1) ? is_right : 0;
-    }
-    failures += unit_test_report("stats_percentile()", is_right, percentile_order_cases[i].name);
+    struct percentile_answer answer = {.count = ORDERED_COUNT, .percent = 20 * rank, .expected = values->sorted[rank - 1]};
+    is_right = is_right && is_percentile_right(values->values, &answer);
   }
-  return failures;
+  return unit_test_report("stats_percentile()", is_right, values->name);
 }
 
 /**
@@ -192,7 +221,7 @@ static int check_order_of_values(void) {
  */
 static int check_refused(const double *values, size_t count, size_t percent, const char *name) {
   double percentile = UNTOUCHED;
-  const int status = stats_percentile(values, count, percent, &percentile);
+  int status = stats_percentile(values, count, percent, &percentile);
   return unit_test_report("stats_percentile()", status == 1 && percentile == UNTOUCHED, name);
 }
 
@@ -214,7 +243,7 @@ static int check_refusals(void) {
   failures += check_refused(with_nan, 3, 50, "NaN is refused");
   failures += check_refused(with_infinity, 3, 50, "+infinity is refused");
   failures += check_refused(with_negative_infinity, 3, 50, "-infinity is refused");
-  const int status = stats_percentile(values, 3, 50, NULL);
+  int status = stats_percentile(values, 3, 50, NULL);
   failures += unit_test_report("stats_percentile()", status == 1, "no place for the result is refused");
   return failures;
 }
@@ -240,9 +269,13 @@ static int check_output_in_array(void) {
 
 /** {@inheritdoc} */
 int run_percentile_unit_tests(void) {
-  // Run every check; one failure does not hide the ones after it.
-  int failures = check_known_percentiles();
-  failures += check_order_of_values();
+  int failures = 0;
+  for (size_t i = 0; i < sizeof(percentile_answers) / sizeof(percentile_answers[0]); i++) {
+    failures += check_known_answer(&percentile_answers[i]);
+  }
+  for (size_t i = 0; i < sizeof(percentile_order_cases) / sizeof(percentile_order_cases[0]); i++) {
+    failures += check_order(&percentile_order_cases[i]);
+  }
   failures += check_refusals();
   failures += check_output_in_array();
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;

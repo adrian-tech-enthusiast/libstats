@@ -1,0 +1,151 @@
+/**
+ * @file combinations_unit_tests.c
+ * @brief The unit tests of stats_combinations().
+ */
+
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <test.h>
+#include "../include/stats.h"
+#include "combinations_unit_tests.h"
+
+/**
+ * Room for the name of a check: its text, and some numbers.
+ */
+#define NAME_SIZE 256
+
+/**
+ * The largest n of the two checks that go through whole rows of Pascal's triangle.
+ */
+#define LAST_ROW 13
+
+/**
+ * One C(n, k) that is known.
+ */
+struct combination_case {
+  /**
+   * The number of items, n.
+   *
+   * @var size_t item_count.
+   */
+  size_t item_count;
+
+  /**
+   * How many of them are chosen, k.
+   *
+   * @var size_t chosen_count.
+   */
+  size_t chosen_count;
+
+  /**
+   * C(n, k), or 0 when it has to be refused.
+   *
+   * @var size_t expected.
+   */
+  size_t expected;
+};
+
+/**
+ * The known answers: some from Pascal's triangle and from tables, then the largest
+ * ones that fit in a size_t beside the next ones that don't, and then the largest n.
+ * There, a function that takes k steps instead of n - k would never end.
+ */
+static const struct combination_case combination_cases[] = {
+  {0, 0, 1},
+  {5, 0, 1},
+  {5, 2, 10},
+  {10, 3, 120},
+  {43, 2, 903},
+  {43, 5, 962598},
+  {43, 43, 1},
+  {49, 6, 13983816},
+  {52, 5, 2598960},
+  {3, 5, 0},
+  {0, 3, 0},
+  {66, 33, UINT64_C(7219428434016265740)},
+  {67, 33, UINT64_C(14226520737620288370)},
+  {68, 33, 0},
+  {68, 34, 0},
+  {SIZE_MAX, 0, 1},
+  {SIZE_MAX, 1, SIZE_MAX},
+  {SIZE_MAX, 2, 0},
+  {SIZE_MAX, SIZE_MAX / 2, 0},
+  {SIZE_MAX, SIZE_MAX - 2, 0},
+  {SIZE_MAX, SIZE_MAX - 1, SIZE_MAX},
+  {SIZE_MAX, SIZE_MAX, 1},
+};
+
+/**
+ * Check every known answer.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_known_answers(void) {
+  int failures = 0;
+  for (size_t i = 0; i < sizeof(combination_cases) / sizeof(combination_cases[0]); i++) {
+    const struct combination_case *answer = &combination_cases[i];
+    size_t combinations = stats_combinations(answer->item_count, answer->chosen_count);
+    char name[NAME_SIZE];
+    snprintf(name, sizeof(name), "C(%zu, %zu) is %zu (%zu)", answer->item_count, answer->chosen_count, answer->expected, combinations);
+    failures += unit_test_report("stats_combinations()", combinations == answer->expected, name);
+  }
+  return failures;
+}
+
+/**
+ * Check one row of Pascal's triangle: each number inside it is the sum of the two
+ * above it, C(n, k) = C(n - 1, k - 1) + C(n - 1, k).
+ *
+ * @param size_t item_count
+ *   The row, n.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_sums_of_row(size_t item_count) {
+  size_t mismatches = 0;
+  for (size_t k = 1; k < item_count; k++) {
+    size_t combinations = stats_combinations(item_count, k);
+    size_t above_left = stats_combinations(item_count - 1, k - 1);
+    size_t above_right = stats_combinations(item_count - 1, k);
+    mismatches += (combinations == above_left + above_right) ? 0 : 1;
+  }
+  char name[NAME_SIZE];
+  snprintf(name, sizeof(name), "row %zu has the sums of the row above it (%zu mismatches)", item_count, mismatches);
+  return unit_test_report("stats_combinations()", mismatches == 0, name);
+}
+
+/**
+ * Check that a row of Pascal's triangle reads the same from both ends,
+ * C(n, k) = C(n, n - k).
+ *
+ * @param size_t item_count
+ *   The row, n.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_mirrored_row(size_t item_count) {
+  size_t mismatches = 0;
+  for (size_t k = 0; k <= item_count; k++) {
+    size_t combinations = stats_combinations(item_count, k);
+    size_t mirrored = stats_combinations(item_count, item_count - k);
+    mismatches += (combinations == mirrored) ? 0 : 1;
+  }
+  char name[NAME_SIZE];
+  snprintf(name, sizeof(name), "row %zu reads the same from both ends (%zu mismatches)", item_count, mismatches);
+  return unit_test_report("stats_combinations()", mismatches == 0, name);
+}
+
+/** {@inheritdoc} */
+int run_combinations_unit_tests(void) {
+  int failures = check_known_answers();
+  for (size_t row = 1; row <= LAST_ROW; row++) {
+    failures += check_sums_of_row(row);
+    failures += check_mirrored_row(row);
+  }
+  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+}

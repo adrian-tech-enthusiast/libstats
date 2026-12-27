@@ -110,31 +110,65 @@ static const struct p_value_answer p_value_answers[] = {
  *   0 when the result is NaN, otherwise 1.
  */
 static int check_gives_nan(double observed, const double *simulated, size_t count, double tie_tolerance, const char *name) {
-  const double p_value = stats_monte_carlo_p_value(observed, simulated, count, tie_tolerance);
+  double p_value = stats_monte_carlo_p_value(observed, simulated, count, tie_tolerance);
   return unit_test_value(name, p_value, NAN, 0.0);
 }
 
-/** {@inheritdoc} */
-int run_p_value_unit_tests(void) {
-  // Run every check; one failure does not hide the ones after it.
+/**
+ * Check every known answer.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_known_answers(void) {
   int failures = 0;
   for (size_t i = 0; i < sizeof(p_value_answers) / sizeof(p_value_answers[0]); i++) {
     const struct p_value_answer *answer = &p_value_answers[i];
-    const double p_value = stats_monte_carlo_p_value(answer->observed, answer->simulated, SIMULATED_COUNT, answer->tie_tolerance);
+    double p_value = stats_monte_carlo_p_value(answer->observed, answer->simulated, SIMULATED_COUNT, answer->tie_tolerance);
     failures += unit_test_value(answer->name, p_value, answer->expected, 0.0);
   }
-  const double simulated[SIMULATED_COUNT] = {1.0, 2.0, 3.0};
-  const double without_simulations = stats_monte_carlo_p_value(9.0, simulated, 0, 0.0);
+  return failures;
+}
+
+/**
+ * Check calls without a simulated value: the p-value is 1, but a wrong observed value or
+ * tolerance is refused as in every other call.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_no_simulations(void) {
+  static const double simulated[] = {1.0};
+  double with_array = stats_monte_carlo_p_value(9.0, simulated, 0, 0.0);
   double without_array = stats_monte_carlo_p_value(9.0, NULL, 0, 0.0);
-  failures += unit_test_value("no simulations give 1", without_simulations, 1.0, 0.0);
+  int failures = unit_test_value("no simulations give 1", with_array, 1.0, 0.0);
   failures += unit_test_value("no simulations give 1, also without an array", without_array, 1.0, 0.0);
   failures += check_gives_nan(NAN, NULL, 0, 0.0, "an observed NaN without simulations");
   failures += check_gives_nan(1.0, NULL, 0, -TOLERANCE, "a negative tolerance without simulations");
-  failures += check_gives_nan(NAN, simulated, SIMULATED_COUNT, 0.0, "an observed NaN");
+  return failures;
+}
+
+/**
+ * Check every call that must give NaN.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_refusals(void) {
+  static const double simulated[SIMULATED_COUNT] = {1.0, 2.0, 3.0};
+  int failures = check_gives_nan(NAN, simulated, SIMULATED_COUNT, 0.0, "an observed NaN");
   failures += check_gives_nan(1.0, NULL, SIMULATED_COUNT, 0.0, "no array");
   failures += check_gives_nan(1.0, simulated, SIMULATED_COUNT, -TOLERANCE, "a negative tolerance");
   failures += check_gives_nan(1.0, simulated, SIMULATED_COUNT, NAN, "a tolerance of NaN");
   failures += check_gives_nan(1.0, simulated, SIMULATED_COUNT, INFINITY, "an infinite tolerance");
   failures += check_gives_nan(2.0, simulated, SIMULATED_COUNT, DBL_MAX, "a tolerance that is too large for the observed value");
+  return failures;
+}
+
+/** {@inheritdoc} */
+int run_p_value_unit_tests(void) {
+  int failures = check_known_answers();
+  failures += check_no_simulations();
+  failures += check_refusals();
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
