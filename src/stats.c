@@ -24,28 +24,25 @@ _Static_assert(INT_MAX == 2147483647, "libstats needs an int of 32 bits: it is t
 _Static_assert(DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024, "libstats needs the usual double of 64 bits (IEEE 754): its results would be rounded in another way");
 
 /**
- * Find the greatest common divisor of two numbers by Euclid's algorithm: the
- * remainder of the larger by the smaller becomes the new smaller, and the
- * smaller the new larger, until the smaller is 0; the larger is then the divisor.
+ * Find the greatest common divisor of two numbers with Euclid's algorithm.
  *
- * @param size_t a
- *   The first value.
- * @param size_t b
- *   The second value.
+ * @param size_t first
+ *   The one number.
+ * @param size_t second
+ *   The other number.
  *
  * @return size_t
- *   The greatest common divisor of a and b.
+ *   The greatest common divisor; the other number when one of them is 0.
  */
-static size_t greatest_common_divisor(size_t a, size_t b) {
-  size_t larger = a;
-  size_t smaller = b;
-  // Each step shrinks the smaller one, so the loop ends.
-  while (smaller != 0) {
-    size_t remainder = larger % smaller;
-    larger = smaller;
-    smaller = remainder;
+static size_t greatest_common_divisor(size_t first, size_t second) {
+  size_t divisor = first;
+  size_t rest = second;
+  while (rest != 0) {
+    size_t next_rest = divisor % rest;
+    divisor = rest;
+    rest = next_rest;
   }
-  return larger;
+  return divisor;
 }
 
 /**
@@ -215,31 +212,66 @@ static double holm_term(const double *p_values, size_t count, double p_value) {
 }
 
 /**
- * Give the adjusted p-value of one test.
+ * Write the term of every test.
  *
- * In the sorted step-down, it is the largest term up to the test's place. Every
- * p-value at or below its own is up to there, and equal ones have the same term, so
- * the largest term of those is the same number without sorting.
+ * @param const double *p_values
+ *   The p-values.
+ * @param size_t count
+ *   The number of tests.
+ * @param double *terms_out
+ *   Receives the terms, in the order of the p-values.
+ */
+static void write_holm_terms(const double *p_values, size_t count, double *terms_out) {
+  for (size_t i = 0; i < count; i++) {
+    terms_out[i] = holm_term(p_values, count, p_values[i]);
+  }
+}
+
+/**
+ * Find the largest term of the p-values at or below one of them.
  *
  * @param const double *p_values
  *   The p-values of every test.
+ * @param const double *terms
+ *   The term of each one, at least 0.
  * @param size_t count
  *   The number of tests.
  * @param double p_value
- *   The p-value of the test to adjust.
+ *   The largest p-value whose term counts.
  *
  * @return double
- *   The adjusted p-value, from 0 to 1.
+ *   The largest term.
  */
-static double holm_adjusted_p_value(const double *p_values, size_t count, double p_value) {
+static double largest_term_up_to(const double *p_values, const double *terms, size_t count, double p_value) {
   double largest_term = 0.0;
   for (size_t i = 0; i < count; i++) {
-    if (p_values[i] <= p_value) {
-      double term = holm_term(p_values, count, p_values[i]);
-      largest_term = (term > largest_term) ? term : largest_term;
+    if (p_values[i] <= p_value && terms[i] > largest_term) {
+      largest_term = terms[i];
     }
   }
-  return (largest_term > 1.0) ? 1.0 : largest_term;
+  return largest_term;
+}
+
+/**
+ * Replace the term of every test by its adjusted p-value.
+ *
+ * In the sorted step-down, that is the largest term up to the test's place, and at most
+ * 1. Every p-value at or below its own is up to there, and equal ones have the same
+ * term, so no sorting is needed. The order doesn't matter either: a term that is replaced
+ * already is the largest of a part of the same terms.
+ *
+ * @param const double *p_values
+ *   The p-values.
+ * @param double *terms
+ *   The terms, which become the adjusted p-values.
+ * @param size_t count
+ *   The number of tests.
+ */
+static void adjust_holm_terms(const double *p_values, double *terms, size_t count) {
+  for (size_t i = 0; i < count; i++) {
+    double largest_term = largest_term_up_to(p_values, terms, count, p_values[i]);
+    terms[i] = fmin(largest_term, 1.0);
+  }
 }
 
 /**
@@ -331,16 +363,14 @@ int stats_holm_adjust(const double *p_values, size_t count, double *adjusted_out
   if (!are_probabilities(p_values, count)) {
     return 1;
   }
-  for (size_t i = 0; i < count; i++) {
-    adjusted_out[i] = holm_adjusted_p_value(p_values, count, p_values[i]);
-  }
+  write_holm_terms(p_values, count, adjusted_out);
+  adjust_holm_terms(p_values, adjusted_out, count);
   return 0;
 }
 
 /**
- * The z of the Wilson interval's 95% confidence: the standard normal's
- * two-sided 97.5% quantile, 1.959963984540054, the value the 95%
- * interval tables cite.
+ * The z of the Wilson interval at 95% confidence: the 97.5% quantile of the normal
+ * distribution, which leaves 2.5% on each side.
  */
 #define WILSON_Z_95 1.959963984540054
 
@@ -348,6 +378,19 @@ int stats_holm_adjust(const double *p_values, size_t count, double *adjusted_out
  * The z^2 in the formulas of the Wilson interval.
  */
 #define WILSON_Z_95_SQUARED (WILSON_Z_95 * WILSON_Z_95)
+
+/**
+ * Give the correction that both parts of Wilson's interval have: z^2/n.
+ *
+ * @param double trials
+ *   The number of trials, n.
+ *
+ * @return double
+ *   The correction.
+ */
+static double wilson_correction(double trials) {
+  return WILSON_Z_95_SQUARED / trials;
+}
 
 /**
  * Give the denominator of both parts of Wilson's interval: 1 + z^2/n.
@@ -359,7 +402,7 @@ int stats_holm_adjust(const double *p_values, size_t count, double *adjusted_out
  *   The denominator.
  */
 static double wilson_denominator(double trials) {
-  double correction = WILSON_Z_95_SQUARED / trials;
+  double correction = wilson_correction(trials);
   return 1.0 + correction;
 }
 
@@ -376,7 +419,7 @@ static double wilson_denominator(double trials) {
  *   The center.
  */
 static double wilson_center(double proportion, double trials) {
-  double correction = WILSON_Z_95_SQUARED / trials;
+  double correction = wilson_correction(trials);
   double half_correction = correction / 2.0;
   double numerator = proportion + half_correction;
   double denominator = wilson_denominator(trials);
@@ -403,10 +446,10 @@ static double wilson_half_width(double proportion, double trials) {
 
   // What Wilson adds to it: z^2/(4n^2).
   double trials_squared = trials * trials;
-  double correction_divisor = 4.0 * trials_squared;
-  double correction = WILSON_Z_95_SQUARED / correction_divisor;
+  double added_variance_divisor = 4.0 * trials_squared;
+  double added_variance = WILSON_Z_95_SQUARED / added_variance_divisor;
 
-  double corrected_variance = variance + correction;
+  double corrected_variance = variance + added_variance;
   double standard_error = sqrt(corrected_variance);
   double denominator = wilson_denominator(trials);
   double factor = WILSON_Z_95 / denominator;
@@ -447,7 +490,8 @@ static const uint64_t sign_bit = UINT64_C(1) << 63;
  *
  * The bits of a double, read as a whole number, grow with it when it is
  * positive, and shrink when it is negative. So the negative ones are turned
- * round, and the positive ones are put above them. -0 comes right before 0.
+ * round, and the positive ones are put above them. -0 comes right before 0; they are
+ * equal, so either one may come out as a percentile.
  *
  * An infinity and a NaN are beyond the finite numbers, on the side of their sign.
  *
@@ -560,26 +604,60 @@ static int is_range_finite(struct place_range range) {
 }
 
 /**
+ * The thousandths of one percent, and of all 100.
+ */
+#define THOUSANDTHS_OF_ONE_PERCENT 1000.0
+#define THOUSANDTHS_OF_ALL 100000
+
+/**
+ * Read a percentile as a whole number of thousandths, so that its rank can be counted
+ * in whole numbers.
+ *
+ * @param double percent
+ *   The percentile.
+ *
+ * @return uint64_t
+ *   The thousandths, from 1 to THOUSANDTHS_OF_ALL. 0 when the percentile is outside
+ *   0.001 to 100, is a NaN, or has more than three decimals.
+ */
+static uint64_t percent_in_thousandths(double percent) {
+  if (percent < 0.0 || percent > 100.0) {
+    return 0;
+  }
+  double thousandths = round(percent * THOUSANDTHS_OF_ONE_PERCENT);
+
+  // Most decimals aren't exact in a double. But the nearest double to one with three
+  // decimals is what this division gives, so any other number has more of them. A NaN is
+  // equal to nothing.
+  double nearest_percent = thousandths / THOUSANDTHS_OF_ONE_PERCENT;
+  return (nearest_percent == percent) ? (uint64_t)thousandths : 0;
+}
+
+/**
  * Give the rank of a percentile: percent * count / 100, rounded up (definition 1 of
  * Hyndman and Fan, 1996).
  *
  * @param size_t count
  *   The number of values.
- * @param size_t percent
- *   The percentile, from 1 to 100.
+ * @param uint64_t thousandths
+ *   The percentile in thousandths, from 1 to THOUSANDTHS_OF_ALL.
  *
  * @return size_t
  *   The rank, from 1 to count.
  */
-static size_t percentile_rank(size_t count, size_t percent) {
-  // The hundreds and the rest are counted apart: percent * count may not fit.
-  size_t rank_of_hundreds = (count / 100) * percent;
-  size_t rank_of_rest = ((count % 100) * percent + 99) / 100;
-  return rank_of_hundreds + rank_of_rest;
+static size_t percentile_rank(size_t count, uint64_t thousandths) {
+  // The full parts of 100,000 values and the rest are counted apart: thousandths * count
+  // may not fit.
+  uint64_t full_parts = (uint64_t)count / THOUSANDTHS_OF_ALL;
+  uint64_t rest = (uint64_t)count % THOUSANDTHS_OF_ALL;
+  uint64_t rank_of_full_parts = full_parts * thousandths;
+  uint64_t rank_of_rest = (rest * thousandths + THOUSANDTHS_OF_ALL - 1) / THOUSANDTHS_OF_ALL;
+  return (size_t)(rank_of_full_parts + rank_of_rest);
 }
 
 /**
- * Find the value of a rank: it is at the first place that has as many values up to it.
+ * Find the value of a rank. It is at the first place with at least `rank` values up to
+ * it.
  *
  * @param const double *values
  *   The values.
@@ -611,18 +689,19 @@ static double find_value_of_rank(const double *values, size_t count, size_t rank
 }
 
 /** {@inheritdoc} */
-int stats_percentile(const double *values, size_t count, size_t percent, double *percentile_out) {
+int stats_percentile(const double *values, size_t count, double percent, double *percentile_out) {
   if (values == NULL || percentile_out == NULL || count == 0) {
     return 1;
   }
-  if (percent < 1 || percent > 100) {
+  uint64_t thousandths = percent_in_thousandths(percent);
+  if (thousandths == 0) {
     return 1;
   }
   struct place_range range = find_place_range(values, count);
   if (!is_range_finite(range)) {
     return 1;
   }
-  size_t rank = percentile_rank(count, percent);
+  size_t rank = percentile_rank(count, thousandths);
   *percentile_out = find_value_of_rank(values, count, rank, range);
   return 0;
 }
@@ -648,7 +727,8 @@ static double tie_distance(double observed, double tie_tolerance) {
 }
 
 /**
- * Tell whether a simulated value counts as at or above the observed one.
+ * Tell whether a simulated value is above the observed one, equal to it, or a tie a
+ * little below it.
  *
  * @param double simulated
  *   The simulated value.
@@ -658,13 +738,58 @@ static double tie_distance(double observed, double tie_tolerance) {
  *   How far below the observed value a tie can be.
  *
  * @return int
- *   1 when it does, otherwise 0; a NaN never does.
+ *   1 when it is, otherwise 0.
  */
-static int is_at_or_above(double simulated, double observed, double largest_distance) {
+static int is_above_or_tied(double simulated, double observed, double largest_distance) {
   // The difference of two close numbers is exact, so it is compared, and not a limit
   // that would be rounded.
   double distance = observed - simulated;
   return simulated >= observed || distance <= largest_distance;
+}
+
+/**
+ * Count the simulated values at or above the observed one, and the ties.
+ *
+ * @param const double *simulated
+ *   The simulated values.
+ * @param size_t count
+ *   Their number.
+ * @param double observed
+ *   The observed value.
+ * @param double largest_distance
+ *   How far below the observed value a tie can be.
+ *
+ * @return size_t
+ *   The number of those values.
+ */
+static size_t count_at_or_above(const double *simulated, size_t count, double observed, double largest_distance) {
+  size_t at_or_above = 0;
+  for (size_t i = 0; i < count; i++) {
+    if (is_above_or_tied(simulated[i], observed, largest_distance)) {
+      at_or_above++;
+    }
+  }
+  return at_or_above;
+}
+
+/**
+ * Tell whether one of the values is a NaN.
+ *
+ * @param const double *values
+ *   The values.
+ * @param size_t count
+ *   Their number.
+ *
+ * @return int
+ *   1 when one is, otherwise 0.
+ */
+static int array_holds_nan(const double *values, size_t count) {
+  for (size_t i = 0; i < count; i++) {
+    if (isnan(values[i])) {
+      return 1;
+    }
+  }
+  return 0;
 }
 
 /** {@inheritdoc} */
@@ -672,7 +797,10 @@ double stats_monte_carlo_p_value(double observed, const double *simulated, size_
   if (simulated == NULL && count > 0) {
     return NAN;
   }
-  if (isnan(observed)) {
+
+  // A simulation without a result is no evidence, and to count it as below the observed
+  // value would make the p-value smaller.
+  if (isnan(observed) || array_holds_nan(simulated, count)) {
     return NAN;
   }
   if (!is_finite_non_negative(tie_tolerance)) {
@@ -682,12 +810,7 @@ double stats_monte_carlo_p_value(double observed, const double *simulated, size_
   if (!isfinite(largest_distance)) {
     return NAN;
   }
-  size_t at_or_above = 0;
-  for (size_t i = 0; i < count; i++) {
-    if (is_at_or_above(simulated[i], observed, largest_distance)) {
-      at_or_above++;
-    }
-  }
+  size_t at_or_above = count_at_or_above(simulated, count, observed, largest_distance);
 
   // The observed value counts as one of the results, so the p-value is never 0
   // (Phipson and Smyth, 2010, section 4).

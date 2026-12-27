@@ -48,6 +48,8 @@ size_t stats_combinations(size_t item_count, size_t chosen_count);
  *   limit of the formula.
  * - The statistic is INFINITY too when it doesn't fit in a double, or when the square
  *   of a difference O - E doesn't: that is from differences of about 1.3e154 on.
+ * - At the other end, the square of a difference below about 1.5e-154 loses digits, and
+ *   one below about 1.5e-162 adds 0. No count that somebody made is so small.
  *
  * @param const double *observed
  *   The observed counts, one for each bin; each finite and not negative.
@@ -78,8 +80,8 @@ double stats_chi_square(const double *observed, const double *expected, size_t c
  * the largest of (m - j + 1) * p(j) over j <= i, and at most 1. Equal p-values get
  * equal adjusted ones.
  *
- * The function doesn't sort: it takes up to count^3 comparisons, which is fast for
- * hundreds of tests and slow for many thousands.
+ * The function doesn't sort: it goes through the p-values twice for each test, so the
+ * time grows with the square of their number.
  *
  * @param const double *p_values
  *   The p-values, one for each test; each from 0 to 1.
@@ -137,7 +139,8 @@ int stats_wilson_interval(size_t successes, size_t trials, double *low_out, doub
  *
  * The result is the k-th smallest value, with k = percent * count / 100, rounded up. It
  * is always one of the values, and never a mean of two. The rank is calculated in whole
- * numbers, so no rounding moves it.
+ * numbers, so no rounding moves it. That is why a percentile has at most three decimals:
+ * it is read as a whole number of thousandths.
  *
  * The function doesn't sort: it goes through the values at most 65 times, whatever
  * their number is. The array stays as it is.
@@ -146,20 +149,23 @@ int stats_wilson_interval(size_t successes, size_t trials, double *low_out, doub
  *   The values, in any order; each finite.
  * @param size_t count
  *   The number of values, at least 1.
- * @param size_t percent
- *   The percentile, from 1 to 100; 100 gives the largest value.
+ * @param double percent
+ *   The percentile, from 0.001 to 100, with at most three decimals, such as 97.5; 100
+ *   gives the largest value. A calculated one may have more of them by rounding:
+ *   100 * 0.07 is 7.000000000000001. Round it first.
  * @param double *percentile_out
  *   Receives the value. It may be a place in the array, because it is written last.
  *
  * @return int
- *   0 on success. 1 without a value, for a percentile outside 1 to 100, for a value that
- *   isn't finite, or when a pointer is NULL; nothing is written then.
+ *   0 on success. 1 without a value, for a percentile outside 0.001 to 100 or with more
+ *   than three decimals, for a value that isn't finite, or when a pointer is NULL;
+ *   nothing is written then.
  *
  * @see https://doi.org/10.1080/00031305.1996.10473566
  *   Hyndman, R. J. and Fan, Y. (1996). Sample quantiles in statistical packages. The
  *   American Statistician, 50 (4), 361-365. This is their definition 1.
  */
-int stats_percentile(const double *values, size_t count, size_t percent, double *percentile_out);
+int stats_percentile(const double *values, size_t count, double percent, double *percentile_out);
 
 /**
  * Give the p-value of an observed value against simulated ones.
@@ -176,17 +182,18 @@ int stats_percentile(const double *values, size_t count, size_t percent, double 
  * @param double observed
  *   The observed value; a larger one is stronger evidence.
  * @param const double *simulated
- *   The simulated values. A NaN isn't at or above the observed value, but counts as a
- *   simulation.
+ *   The simulated values. An infinity is a value like the others, and a NaN is refused:
+ *   a simulation without a result is no evidence.
  * @param size_t count
  *   The number of simulated values.
  * @param double tie_tolerance
  *   The tolerance for a tie, such as 1e-9; not negative, and 0 for exact ties only.
  *
  * @return double
- *   The p-value, above 0 and at most 1; 1 for a count of 0. NAN for an observed NaN, a
- *   NULL array, or a tolerance that is negative or not finite. For a finite observed
- *   value, NAN also when tie_tolerance * max(1, |observed|) doesn't fit in a double.
+ *   The p-value, above 0 and at most 1; 1 for a count of 0. NAN for an observed or a
+ *   simulated NaN, a NULL array, or a tolerance that is negative or not finite. For a
+ *   finite observed value, NAN also when tie_tolerance * max(1, |observed|) doesn't fit
+ *   in a double.
  *
  * @see https://doi.org/10.2202/1544-6115.1585
  *   Phipson, B. and Smyth, G. K. (2010). Permutation P-values should never be zero:
