@@ -236,6 +236,27 @@ simulated NaN, and a tolerance that is negative or not finite give `NAN`. So doe
 is too large for a finite observed value: its product with max(1, |observed|) has to fit in a
 `double`.
 
+## How it is built
+
+Each function has a file of its own in `src/`, and no file calls another one:
+
+| File | What it does |
+|---|---|
+| `combinations.c` | counts the ways to choose some of the items |
+| `chi_square.c` | compares counts with the expected ones |
+| `holm.c` | adjusts the p-values of several tests |
+| `wilson.c` | gives the interval of a proportion |
+| `percentile.c` | finds a percentile without sorting |
+| `p_value.c` | compares a result with simulated ones |
+
+`numbers.h` has what they share: what the library assumes about the machine, and whether a number
+is finite and not negative.
+
+The way of `stats_percentile()` in `percentile.c` is the longest one. It reads the percentile as
+thousandths, so that its rank is a whole number. It finds the smallest and the largest value.
+Between them, it halves the range again and again and counts the values up to its middle, until one
+number is left. So nothing is sorted or allocated, and the values stay as they are.
+
 ## From version 1 to version 2
 
 | Version 1 | Version 2 |
