@@ -55,12 +55,12 @@ You need a C compiler, such as `gcc` or `clang`.
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libstats/releases). These commands install
-version 2.0.0:
+version 2.0.1:
 
 1. Download the library and its header:
 
    ```bash
-   VERSION=v2.0.0
+   VERSION=v2.0.1
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libstats/releases/download/$VERSION/libstats.so -o /usr/local/lib/libstats.so
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libstats/$VERSION/include/stats.h -o /usr/local/include/stats.h
    ```
