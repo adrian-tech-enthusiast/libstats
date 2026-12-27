@@ -146,12 +146,12 @@ gcc -o my_program my_program.c -lstats
 
 Each function is described in [`include/stats.h`](include/stats.h).
 
-### `size_t stats_combinations(size_t n, size_t k)`
+### `size_t stats_combinations(size_t item_count, size_t chosen_count)`
 
-Returns C(n, k), the number of k-combinations of n items.
+Returns C(n, k), the number of ways to choose k of n items.
 
-`k > n` gives 0, `k == 0` and `k == n` give 1, and `C(0, 0)` is 1. The value 0 also means C(n, k)
-does not fit in `size_t`: the result is exact or refused, never a wrapped integer.
+More chosen items than there are give 0; none and all of them give 1. The value 0 also means that
+C(n, k) doesn't fit in a `size_t`: the result is exact or refused, never a wrapped integer.
 
 ### `double stats_chi_square(const double *observed, const double *expected, size_t count)`
 
@@ -160,9 +160,10 @@ Returns Pearson's chi-square statistic over the bins, the sum of (O − E)² / E
 `count == 0` gives 0, the empty sum, whatever the arrays. A NULL array with bins to read, or a
 negative or non-finite observed or expected count, gives `NAN`, never the perfect fit's 0. A bin
 with an expected count of 0 contributes 0 when its observed count is 0, and gives `INFINITY` when
-its observed count is above 0.
+its observed count is above 0. A statistic that doesn't fit in a `double` is `INFINITY` too, and so is
+one with a difference of more than about 1.3e154, whose square doesn't fit.
 
-### `int stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count)`
+### `int stats_holm_adjust(const double *p_values, size_t count, double *adjusted_out)`
 
 Returns Holm's (1979) adjusted p-values of a family of tests, in the input's order. Each test's
 adjusted p-value is the largest of (count − k) · w over the p-values w at or below its own, k the
@@ -170,15 +171,17 @@ number of p-values strictly below w, capped at 1: the step-down form with ties, 
 get equal adjusted ones.
 
 `count == 0` gives success and writes nothing, whatever the arrays. A p-value outside [0, 1] or NaN,
-a NULL array with tests to read, and a NULL output are refused with 1, and nothing is printed.
+a NULL array with tests to read, a NULL output, and an output that overlaps the input are refused
+with 1, and nothing is printed.
 
-### `int stats_wilson_interval(size_t successes, size_t trials, double *ci_low_out, double *ci_high_out)`
+### `int stats_wilson_interval(size_t successes, size_t trials, double *low_out, double *high_out)`
 
 Returns the Wilson score interval of a binomial proportion at 95% confidence: with z the standard
-normal's 0.975 quantile, `1.959963984540054`, the interval is center ± half-width, both ends clamped
-to [0, 1].
+normal's 0.975 quantile, `1.959963984540054`, the interval is center ± half-width, with both ends in
+[0, 1].
 
-0 trials, more successes than trials and a NULL output are refused with 1, and nothing is printed.
+0 trials, more successes than trials, a NULL output and one place for both ends are refused with 1,
+and nothing is printed.
 
 ### `int stats_percentile(const double *values, size_t count, size_t percent, double *percentile_out)`
 
@@ -194,8 +197,9 @@ Returns (1 + b) / (count + 1), with b the number of simulated values at or above
 or at most `tie_tolerance` · max(1, |observed|) below it (Davison and Hinkley, 1997; Phipson and
 Smyth, 2010).
 
-`count == 0` gives 1. A NULL array, an observed NaN, and a tolerance that is negative or not finite
-give `NAN`.
+`count == 0` gives 1, whatever the array. A NULL array with values to read, an observed NaN, and a
+tolerance that is negative or not finite give `NAN`. So does a tolerance that is too large for a
+finite observed value: its product with max(1, |observed|) has to fit in a `double`.
 
 ## Contributing
 

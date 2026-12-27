@@ -18,14 +18,16 @@ static void print_holm_refusals(void) {
   const double refused_p_values[] = {1.5, -0.5, NAN, INFINITY};
   const size_t refused_count = sizeof(refused_p_values) / sizeof(refused_p_values[0]);
   for (size_t i = 0; i < refused_count; i++) {
-    int status = stats_holm_adjust(&refused_p_values[i], adjusted, 1);
+    int status = stats_holm_adjust(&refused_p_values[i], 1, adjusted);
     printf("stats_holm_adjust, wrong p-value %zu: %d\n", i, status);
   }
   const double p_value = 0.5;
-  int no_input = stats_holm_adjust(NULL, adjusted, 1);
-  int no_output = stats_holm_adjust(&p_value, NULL, 1);
+  int no_input = stats_holm_adjust(NULL, 1, adjusted);
+  int no_output = stats_holm_adjust(&p_value, 1, NULL);
   printf("stats_holm_adjust, no input: %d\n", no_input);
+  int overlap = stats_holm_adjust(adjusted, 1, adjusted);
   printf("stats_holm_adjust, no output: %d\n", no_output);
+  printf("stats_holm_adjust, one array for the input and the output: %d\n", overlap);
 }
 
 /**
@@ -42,7 +44,9 @@ static void print_wilson_refusals(void) {
   printf("stats_wilson_interval, no trials: %d\n", no_trials);
   printf("stats_wilson_interval, more successes than trials: %d\n", too_many);
   printf("stats_wilson_interval, no lower end: %d\n", no_low);
+  int one_place = stats_wilson_interval(1, 2, &low, &low);
   printf("stats_wilson_interval, no upper end: %d\n", no_high);
+  printf("stats_wilson_interval, one place for both ends: %d\n", one_place);
 }
 
 /**

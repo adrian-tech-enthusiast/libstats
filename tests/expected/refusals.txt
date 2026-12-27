@@ -4,10 +4,12 @@ stats_holm_adjust, wrong p-value 2: 1
 stats_holm_adjust, wrong p-value 3: 1
 stats_holm_adjust, no input: 1
 stats_holm_adjust, no output: 1
+stats_holm_adjust, one array for the input and the output: 1
 stats_wilson_interval, no trials: 1
 stats_wilson_interval, more successes than trials: 1
 stats_wilson_interval, no lower end: 1
 stats_wilson_interval, no upper end: 1
+stats_wilson_interval, one place for both ends: 1
 stats_percentile, no array: 1
 stats_percentile, no values: 1
 stats_percentile, 0 percent: 1

@@ -219,11 +219,31 @@ static int check_refusals(void) {
   return failures;
 }
 
+/**
+ * Check that the result may be written into the array, over the very value that it is: a
+ * smaller or a larger one that is written before the search is over changes the answer.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_output_in_array(void) {
+  double largest_first[] = {3.0, 1.0, 2.0};
+  double smallest_first[] = {1.0, 3.0, 2.0};
+  int largest_status = stats_percentile(largest_first, 3, 100, &largest_first[0]);
+  int smallest_status = stats_percentile(smallest_first, 3, 1, &smallest_first[0]);
+  int is_largest_right = largest_status == 0 && largest_first[0] == 3.0;
+  int is_smallest_right = smallest_status == 0 && smallest_first[0] == 1.0;
+  int failures = unit_test_report("stats_percentile()", is_largest_right, "the largest value may be written over itself");
+  failures += unit_test_report("stats_percentile()", is_smallest_right, "the smallest value may be written over itself");
+  return failures;
+}
+
 /** {@inheritdoc} */
 int run_percentile_unit_tests(void) {
   // Run every check; one failure does not hide the ones after it.
   int failures = check_known_percentiles();
   failures += check_order_of_values();
   failures += check_refusals();
+  failures += check_output_in_array();
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

@@ -238,6 +238,8 @@ static const double six_tests_adjusted[] = {0.1875, 0.75, 0.5, 0.3125, 0.75, 0.7
  */
 static const double zero_p_values[] = {0.0, 0.5};
 static const double zero_adjusted[] = {0.0, 0.5};
+static const double one_p_values[] = {1.0, 0.25};
+static const double one_adjusted[] = {1.0, 0.5};
 
 /**
  * A known-answer row: the tests' p-values, their number, the expected
@@ -289,6 +291,7 @@ static const struct holm_answer holm_answers[] = {
   {reversed_p_values, 3, reversed_adjusted, "the same family reversed"},
   {six_tests_p_values, 6, six_tests_adjusted, "six tests"},
   {zero_p_values, 2, zero_adjusted, "a p-value of 0"},
+  {one_p_values, 2, one_adjusted, "a p-value of 1"},
 };
 
 /**
@@ -806,6 +809,33 @@ static int check_chi_square_zero_expected(void) {
 }
 
 /**
+ * Check the largest counts: the square of a difference below about 1.3e154 fits in
+ * a double, and the square of a larger one makes the statistic INFINITY. An invalid
+ * count wins over it.
+ *
+ * Prints one line per case.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_chi_square_largest_counts(void) {
+  // 2^511 and 2^512: (2^511)^2 / 2^511 is exact, and (2^512)^2 doesn't fit.
+  static const double largest_observed[] = {0x1.0p512};
+  static const double largest_expected[] = {0x1.0p511};
+  static const double too_large_observed[] = {0x1.0p513, 1.0};
+  static const double too_large_expected[] = {0x1.0p512, 1.0};
+  static const double invalid_expected[] = {0x1.0p512, -1.0};
+  double largest = stats_chi_square(largest_observed, largest_expected, 1);
+  double too_large = stats_chi_square(too_large_observed, too_large_expected, 2);
+  double invalid = stats_chi_square(too_large_observed, invalid_expected, 2);
+  int failures = 0;
+  failures += unit_test_value("stats_chi_square(): the largest difference whose square fits", largest, 0x1.0p511, 0.0);
+  failures += unit_test_value("stats_chi_square(): a difference whose square doesn't fit gives INFINITY", too_large, INFINITY, 0.0);
+  failures += unit_test_value("stats_chi_square(): an invalid count wins over a square that doesn't fit", invalid, NAN, 0.0);
+  return failures;
+}
+
+/**
  * Check the Holm known answers: each row's adjusted p-values must match
  * their hand-computed values exactly: every value is dyadic and its
  * products exact in binary.
@@ -819,7 +849,7 @@ static int check_holm_known_answers(void) {
   int failures = 0;
   for (size_t i = 0; i < holm_answer_count; i++) {
     double adjusted[HOLM_TEST_COUNT_LIMIT];
-    int status = stats_holm_adjust(holm_answers[i].p_values, adjusted, holm_answers[i].count);
+    int status = stats_holm_adjust(holm_answers[i].p_values, holm_answers[i].count, adjusted);
     char name[REPORT_NAME_SIZE];
     if (status != 0) {
       snprintf(name, sizeof(name), "%s is accepted (%d)", holm_answers[i].case_name, status);
@@ -850,7 +880,7 @@ static int check_holm_refusals(void) {
   // The p-values that are not p-values.
   for (size_t i = 0; i < holm_refusal_case_count; i++) {
     double p_value = holm_refusal_cases[i].p_value;
-    status = stats_holm_adjust(&p_value, adjusted, 1);
+    status = stats_holm_adjust(&p_value, 1, adjusted);
     char name[REPORT_NAME_SIZE];
     snprintf(name, sizeof(name), "%s is refused (%d)", holm_refusal_cases[i].case_name, status);
     failures += unit_test_report("stats_holm_adjust()", status == 1, name);
@@ -858,11 +888,11 @@ static int check_holm_refusals(void) {
 
   // A NULL array with a test to adjust.
   static const double one_p_value[] = {0.25};
-  status = stats_holm_adjust(NULL, adjusted, 1);
+  status = stats_holm_adjust(NULL, 1, adjusted);
   failures += unit_test_report("stats_holm_adjust()", status == 1, "a NULL array with a test to adjust is refused");
 
   // A NULL output with a test to adjust.
-  status = stats_holm_adjust(one_p_value, NULL, 1);
+  status = stats_holm_adjust(one_p_value, 1, NULL);
   failures += unit_test_report("stats_holm_adjust()", status == 1, "a NULL output with a test to adjust is refused");
 
   return failures;
@@ -880,14 +910,43 @@ static int check_holm_refusals(void) {
 static int check_holm_empty(void) {
   int failures = 0;
 
-  int status = stats_holm_adjust(NULL, NULL, 0);
+  int status = stats_holm_adjust(NULL, 0, NULL);
   failures += unit_test_report("stats_holm_adjust()", status == 0, "the empty adjustment with NULL arrays succeeds");
 
   static const double one_p_value[] = {0.25};
   double adjusted[HOLM_TEST_COUNT_LIMIT];
-  status = stats_holm_adjust(one_p_value, adjusted, 0);
+  status = stats_holm_adjust(one_p_value, 0, adjusted);
   failures += unit_test_report("stats_holm_adjust()", status == 0, "the empty adjustment with arrays succeeds");
 
+  return failures;
+}
+
+/**
+ * Check that the input and the output must not overlap: as the same array, and with
+ * the output one place behind or before the input. Two arrays that only touch are fine.
+ *
+ * Prints one line per case.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_holm_overlap(void) {
+  double values[] = {0.25, 0.25, 0.25, 0.25};
+  int failures = 0;
+
+  int same = stats_holm_adjust(values, 2, values);
+  int behind = stats_holm_adjust(values, 2, &values[1]);
+  int before = stats_holm_adjust(&values[1], 2, values);
+  int is_untouched = values[0] == 0.25 && values[1] == 0.25 && values[2] == 0.25;
+  failures += unit_test_report("stats_holm_adjust()", same == 1, "the same array for the input and the output is refused");
+  failures += unit_test_report("stats_holm_adjust()", behind == 1, "an output that starts inside the input is refused");
+  failures += unit_test_report("stats_holm_adjust()", before == 1, "an input that starts inside the output is refused");
+  failures += unit_test_report("stats_holm_adjust()", is_untouched, "a refused overlap writes nothing");
+
+  int output_after = stats_holm_adjust(values, 2, &values[2]);
+  failures += unit_test_report("stats_holm_adjust()", output_after == 0, "an output right after the input is accepted");
+  int output_first = stats_holm_adjust(&values[2], 2, values);
+  failures += unit_test_report("stats_holm_adjust()", output_first == 0, "an output right before the input is accepted");
   return failures;
 }
 
@@ -968,7 +1027,7 @@ static int check_holm_bounds_and_order(void) {
   for (size_t i = 0; i < holm_answer_count; i++) {
     const double *p_values = holm_answers[i].p_values;
     double adjusted[HOLM_TEST_COUNT_LIMIT];
-    int status = stats_holm_adjust(p_values, adjusted, holm_answers[i].count);
+    int status = stats_holm_adjust(p_values, holm_answers[i].count, adjusted);
     char name[REPORT_NAME_SIZE];
     snprintf(name, sizeof(name), "%s, bounds and order", holm_answers[i].case_name);
     if (status != 0) {
@@ -1152,8 +1211,8 @@ static int check_wilson_edges(void) {
 }
 
 /**
- * Check the Wilson refusals: no trials, more successes than trials, and
- * a NULL output. Each must return 1.
+ * Check the Wilson refusals: no trials, more successes than trials, a NULL
+ * output, and one place for both ends. Each must return 1.
  *
  * Prints one line per case.
  *
@@ -1180,6 +1239,10 @@ static int check_wilson_refusals(void) {
   // A NULL upper end.
   status = stats_wilson_interval(1, 10, &ci_low, NULL);
   failures += unit_test_report("stats_wilson_interval()", status == 1, "a NULL upper end is refused");
+
+  // One place for both ends: the lower one would be lost.
+  status = stats_wilson_interval(1, 10, &ci_low, &ci_low);
+  failures += unit_test_report("stats_wilson_interval()", status == 1, "one place for both ends is refused");
 
   return failures;
 }
@@ -1325,11 +1388,13 @@ int run_stats_unit_tests(void) {
   failures += check_chi_square_invalid();
   failures += check_chi_square_infinite_expected();
   failures += check_chi_square_zero_expected();
+  failures += check_chi_square_largest_counts();
 
   // Holm's procedure.
   failures += check_holm_known_answers();
   failures += check_holm_refusals();
   failures += check_holm_empty();
+  failures += check_holm_overlap();
   failures += check_holm_bounds_and_order();
 
   // The Wilson interval.

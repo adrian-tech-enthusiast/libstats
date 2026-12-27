@@ -92,18 +92,19 @@ static size_t multiply_by_fraction(size_t value, size_t numerator, size_t denomi
 }
 
 /** {@inheritdoc} */
-size_t stats_combinations(size_t n, size_t k) {
-  if (k > n) {
+size_t stats_combinations(size_t item_count, size_t chosen_count) {
+  if (chosen_count > item_count) {
     return 0;
   }
 
   // C(n, k) and C(n, n - k) are the same number, and the smaller one of k and n - k
   // takes fewer steps: each step at least doubles the result then.
-  size_t step_count = smaller_size(k, n - k);
+  size_t left_count = item_count - chosen_count;
+  size_t step_count = smaller_size(chosen_count, left_count);
   size_t combinations = 1;
   for (size_t i = 1; i <= step_count; i++) {
     // C(m, i) = C(m - 1, i - 1) * m / i. The last m is n.
-    size_t m = n - step_count + i;
+    size_t m = item_count - step_count + i;
     combinations = multiply_by_fraction(combinations, m, i);
 
     // It doesn't fit in a size_t, and the larger C(n, k) doesn't either.
@@ -274,12 +275,57 @@ static int are_probabilities(const double *values, size_t count) {
   return 1;
 }
 
+/**
+ * Tell whether an address is the place of one of the values.
+ *
+ * @param const double *values
+ *   The values.
+ * @param size_t count
+ *   Their number.
+ * @param const double *address
+ *   The address.
+ *
+ * @return int
+ *   1 when it is, otherwise 0.
+ */
+static int array_holds_address(const double *values, size_t count, const double *address) {
+  // C allows < and > only inside one array, but == between any two addresses.
+  for (size_t i = 0; i < count; i++) {
+    if (&values[i] == address) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/**
+ * Tell whether two arrays share a place: then one of them starts inside the other.
+ *
+ * @param const double *first
+ *   The one array.
+ * @param const double *second
+ *   The other array.
+ * @param size_t count
+ *   The number of values in each.
+ *
+ * @return int
+ *   1 when they do, otherwise 0.
+ */
+static int arrays_overlap(const double *first, const double *second, size_t count) {
+  return array_holds_address(first, count, second) || array_holds_address(second, count, first);
+}
+
 /** {@inheritdoc} */
-int stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count) {
+int stats_holm_adjust(const double *p_values, size_t count, double *adjusted_out) {
   if (count == 0) {
     return 0;
   }
   if (p_values == NULL || adjusted_out == NULL) {
+    return 1;
+  }
+
+  // Each result needs all p-values, so none of them may be written over.
+  if (arrays_overlap(p_values, adjusted_out, count)) {
     return 1;
   }
   if (!are_probabilities(p_values, count)) {
@@ -368,8 +414,8 @@ static double wilson_half_width(double proportion, double trials) {
 }
 
 /** {@inheritdoc} */
-int stats_wilson_interval(size_t successes, size_t trials, double *ci_low_out, double *ci_high_out) {
-  if (ci_low_out == NULL || ci_high_out == NULL) {
+int stats_wilson_interval(size_t successes, size_t trials, double *low_out, double *high_out) {
+  if (low_out == NULL || high_out == NULL || low_out == high_out) {
     return 1;
   }
   if (trials == 0 || successes > trials) {
@@ -383,11 +429,11 @@ int stats_wilson_interval(size_t successes, size_t trials, double *ci_low_out, d
 
   // Without a success, or with successes only, one end is exactly 0 or 1, and rounding
   // would leave it a last bit beside that.
-  *ci_low_out = (successes == 0) ? 0.0 : low;
+  *low_out = (successes == 0) ? 0.0 : low;
 
   // With many trials and few failures, rounding can lift the upper end over 1. The lower
   // end can't fall below 0: with a success, it is at least 6% of the center.
-  *ci_high_out = (successes == trials) ? 1.0 : fmin(high, 1.0);
+  *high_out = (successes == trials) ? 1.0 : fmin(high, 1.0);
   return 0;
 }
 
@@ -590,7 +636,8 @@ int stats_percentile(const double *values, size_t count, size_t percent, double 
  *   The tolerance, for a value of the size 1 or less.
  *
  * @return double
- *   The largest distance of a tie. 0 for an infinite value, which has no neighbours.
+ *   The largest distance of a tie; infinite when it doesn't fit in a double. 0 for an
+ *   infinite value, which has no neighbours.
  */
 static double tie_distance(double observed, double tie_tolerance) {
   if (!isfinite(observed)) {
@@ -622,13 +669,19 @@ static int is_at_or_above(double simulated, double observed, double largest_dist
 
 /** {@inheritdoc} */
 double stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance) {
-  if (simulated == NULL || isnan(observed)) {
+  if (simulated == NULL && count > 0) {
+    return NAN;
+  }
+  if (isnan(observed)) {
     return NAN;
   }
   if (!is_finite_non_negative(tie_tolerance)) {
     return NAN;
   }
   double largest_distance = tie_distance(observed, tie_tolerance);
+  if (!isfinite(largest_distance)) {
+    return NAN;
+  }
   size_t at_or_above = 0;
   for (size_t i = 0; i < count; i++) {
     if (is_at_or_above(simulated[i], observed, largest_distance)) {
