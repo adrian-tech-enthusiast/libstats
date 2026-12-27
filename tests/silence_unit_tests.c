@@ -1,6 +1,7 @@
 /**
  * @file silence_unit_tests.c
- * @brief The test that no function prints anything, not even why it refuses a call.
+ * @brief The test that a refused call leaves the standard error empty. The shared checks look for
+ *   each function that prints, in the source and in the compiled files.
  */
 
 #include <math.h>
@@ -45,6 +46,6 @@ int run_silence_unit_tests(void) {
   char printed[PRINTED_SIZE];
   long length = unit_test_take_errors(printed, sizeof(printed));
   int failures = unit_test_report("a call that each function refuses", refused_count == 6, "all six are refused");
-  failures += unit_test_report("what the refused calls print", length == 0, "it is empty");
+  failures += unit_test_report("the standard error after the refused calls", length == 0, "it is empty");
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
