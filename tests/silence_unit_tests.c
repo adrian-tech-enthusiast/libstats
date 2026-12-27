@@ -1,0 +1,50 @@
+/**
+ * @file silence_unit_tests.c
+ * @brief The test that no function prints anything, not even why it refuses a call.
+ */
+
+#include <math.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <test.h>
+#include "../include/stats.h"
+#include "silence_unit_tests.h"
+
+/**
+ * The room for what the functions print: enough to see that there is something.
+ */
+#define PRINTED_SIZE 256
+
+/**
+ * Make a call that each function refuses.
+ *
+ * @return int
+ *   The number of refused calls: 6 when all of them are.
+ */
+static int count_refused_calls(void) {
+  double result = 0.0;
+  size_t combinations = stats_combinations(SIZE_MAX, 2);
+  double statistic = stats_chi_square(NULL, NULL, 1);
+  double p_value = stats_monte_carlo_p_value(1.0, NULL, 1, 0.0);
+  int refused_count = (combinations == 0) ? 1 : 0;
+  refused_count += isnan(statistic) ? 1 : 0;
+  refused_count += isnan(p_value) ? 1 : 0;
+  refused_count += stats_holm_adjust(NULL, 1, &result);
+  refused_count += stats_wilson_interval(2, 1, &result, NULL);
+  refused_count += stats_percentile(NULL, 1, 50, &result);
+  return refused_count;
+}
+
+/** {@inheritdoc} */
+int run_silence_unit_tests(void) {
+  if (unit_test_keep_errors("build") != 0) {
+    (void)unit_test_report("the standard error", 0, "it can be kept");
+    return EXIT_FAILURE;
+  }
+  int refused_count = count_refused_calls();
+  char printed[PRINTED_SIZE];
+  long length = unit_test_take_errors(printed, sizeof(printed));
+  int failures = unit_test_report("a call that each function refuses", refused_count == 6, "all six are refused");
+  failures += unit_test_report("what the refused calls print", length == 0, "it is empty");
+  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+}

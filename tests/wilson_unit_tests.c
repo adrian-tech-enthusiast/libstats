@@ -149,7 +149,7 @@ static struct interval interval_of(size_t successes, size_t trials) {
  */
 static int check_end(const char *case_name, const char *end_name, double actual, double expected) {
   int is_exact = expected == 0.0 || expected == 1.0;
-  double tolerance = is_exact ? 0.0 : RELATIVE_TOLERANCE * expected;
+  double tolerance = (is_exact != 0) ? 0.0 : RELATIVE_TOLERANCE * expected;
   char name[NAME_SIZE];
   snprintf(name, sizeof(name), "stats_wilson_interval(): %s, the %s", case_name, end_name);
   return unit_test_value(name, actual, expected, tolerance);
@@ -171,7 +171,7 @@ static int check_cases(void) {
     snprintf(name, sizeof(name), "%s, both ends are from 0 to 1", counts->name);
     failures += check_end(counts->name, "lower end", interval.low, counts->expected.low);
     failures += check_end(counts->name, "upper end", interval.high, counts->expected.high);
-    failures += unit_test_report("stats_wilson_interval()", is_inside, name);
+    failures += unit_test_report("stats_wilson_interval()", is_inside != 0, name);
   }
   return failures;
 }
@@ -246,15 +246,15 @@ static int check_every_number_of_successes(size_t trials) {
   int is_alike = 1;
   int is_narrower = 1;
   for (size_t successes = 0; successes <= trials; successes++) {
-    is_held = is_held && holds_proportion(successes, trials);
-    is_alike = is_alike && is_mirrored(successes, trials);
-    is_narrower = is_narrower && is_narrower_with_more_trials(successes, trials);
+    is_held = is_held != 0 && holds_proportion(successes, trials);
+    is_alike = is_alike != 0 && is_mirrored(successes, trials);
+    is_narrower = is_narrower != 0 && is_narrower_with_more_trials(successes, trials);
   }
   char group[NAME_SIZE];
   snprintf(group, sizeof(group), "stats_wilson_interval(), %zu trials", trials);
-  int failures = unit_test_report(group, is_held, "each interval holds its proportion");
-  failures += unit_test_report(group, is_alike, "failures and successes are treated alike");
-  failures += unit_test_report(group, is_narrower, "twice as many trials give a narrower interval");
+  int failures = unit_test_report(group, is_held != 0, "each interval holds its proportion");
+  failures += unit_test_report(group, is_alike != 0, "failures and successes are treated alike");
+  failures += unit_test_report(group, is_narrower != 0, "twice as many trials give a narrower interval");
   return failures;
 }
 
@@ -278,7 +278,7 @@ static int check_refusals(void) {
   failures += unit_test_report("stats_wilson_interval()", no_low == 1, "no place for the lower end is refused");
   failures += unit_test_report("stats_wilson_interval()", no_high == 1, "no place for the upper end is refused");
   failures += unit_test_report("stats_wilson_interval()", one_place == 1, "one place for both ends is refused");
-  failures += unit_test_report("stats_wilson_interval()", is_untouched, "a refused call writes nothing");
+  failures += unit_test_report("stats_wilson_interval()", is_untouched != 0, "a refused call writes nothing");
   return failures;
 }
 

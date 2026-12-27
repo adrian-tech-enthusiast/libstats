@@ -180,7 +180,7 @@ static int check_percentile(const char *order, const double *values, const struc
   int is_right = is_percentile_right(values, answer);
   char name[NAME_SIZE];
   snprintf(name, sizeof(name), "%g percent of %zu %s values is %g", answer->percent, answer->count, order, answer->expected);
-  return unit_test_report("stats_percentile()", is_right, name);
+  return unit_test_report("stats_percentile()", is_right != 0, name);
 }
 
 /**
@@ -222,9 +222,9 @@ static int check_order(const struct percentile_order_case *values) {
   for (size_t rank = 1; rank <= ORDERED_COUNT; rank++) {
     // Of five values, 20 percent is the smallest, and 100 percent the largest.
     struct percentile_answer answer = {.count = ORDERED_COUNT, .percent = 20.0 * (double)rank, .expected = values->sorted[rank - 1]};
-    is_right = is_right && is_percentile_right(values->values, &answer);
+    is_right = is_right != 0 && is_percentile_right(values->values, &answer);
   }
-  return unit_test_report("stats_percentile()", is_right, values->name);
+  return unit_test_report("stats_percentile()", is_right != 0, values->name);
 }
 
 /**
@@ -291,8 +291,8 @@ static int check_output_in_array(void) {
   int smallest_status = stats_percentile(smallest_first, 3, 1, &smallest_first[0]);
   int is_largest_right = largest_status == 0 && largest_first[0] == 3.0;
   int is_smallest_right = smallest_status == 0 && smallest_first[0] == 1.0;
-  int failures = unit_test_report("stats_percentile()", is_largest_right, "the largest value may be written over itself");
-  failures += unit_test_report("stats_percentile()", is_smallest_right, "the smallest value may be written over itself");
+  int failures = unit_test_report("stats_percentile()", is_largest_right != 0, "the largest value may be written over itself");
+  failures += unit_test_report("stats_percentile()", is_smallest_right != 0, "the smallest value may be written over itself");
   return failures;
 }
 
