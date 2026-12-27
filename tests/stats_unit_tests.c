@@ -922,6 +922,35 @@ static int check_holm_empty(void) {
 }
 
 /**
+ * Check that the input and the output must not overlap: as the same array, and with
+ * the output one place behind or before the input. Two arrays that only touch are fine.
+ *
+ * Prints one line per case.
+ *
+ * @return int
+ *   The number of checks that failed.
+ */
+static int check_holm_overlap(void) {
+  double values[] = {0.25, 0.25, 0.25, 0.25};
+  int failures = 0;
+
+  int same = stats_holm_adjust(values, 2, values);
+  int behind = stats_holm_adjust(values, 2, &values[1]);
+  int before = stats_holm_adjust(&values[1], 2, values);
+  int is_untouched = values[0] == 0.25 && values[1] == 0.25 && values[2] == 0.25;
+  failures += unit_test_report("stats_holm_adjust()", same == 1, "the same array for the input and the output is refused");
+  failures += unit_test_report("stats_holm_adjust()", behind == 1, "an output that starts inside the input is refused");
+  failures += unit_test_report("stats_holm_adjust()", before == 1, "an input that starts inside the output is refused");
+  failures += unit_test_report("stats_holm_adjust()", is_untouched, "a refused overlap writes nothing");
+
+  int output_after = stats_holm_adjust(values, 2, &values[2]);
+  failures += unit_test_report("stats_holm_adjust()", output_after == 0, "an output right after the input is accepted");
+  int output_first = stats_holm_adjust(&values[2], 2, values);
+  failures += unit_test_report("stats_holm_adjust()", output_first == 0, "an output right before the input is accepted");
+  return failures;
+}
+
+/**
  * Count the adjusted p-values of a row below their raw value or above 1.
  *
  * Prints one line per violated bound. The comparisons are exact.
@@ -1182,8 +1211,8 @@ static int check_wilson_edges(void) {
 }
 
 /**
- * Check the Wilson refusals: no trials, more successes than trials, and
- * a NULL output. Each must return 1.
+ * Check the Wilson refusals: no trials, more successes than trials, a NULL
+ * output, and one place for both ends. Each must return 1.
  *
  * Prints one line per case.
  *
@@ -1210,6 +1239,10 @@ static int check_wilson_refusals(void) {
   // A NULL upper end.
   status = stats_wilson_interval(1, 10, &ci_low, NULL);
   failures += unit_test_report("stats_wilson_interval()", status == 1, "a NULL upper end is refused");
+
+  // One place for both ends: the lower one would be lost.
+  status = stats_wilson_interval(1, 10, &ci_low, &ci_low);
+  failures += unit_test_report("stats_wilson_interval()", status == 1, "one place for both ends is refused");
 
   return failures;
 }
@@ -1361,6 +1394,7 @@ int run_stats_unit_tests(void) {
   failures += check_holm_known_answers();
   failures += check_holm_refusals();
   failures += check_holm_empty();
+  failures += check_holm_overlap();
   failures += check_holm_bounds_and_order();
 
   // The Wilson interval.

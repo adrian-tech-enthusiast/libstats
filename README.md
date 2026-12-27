@@ -171,7 +171,8 @@ number of p-values strictly below w, capped at 1: the step-down form with ties, 
 get equal adjusted ones.
 
 `count == 0` gives success and writes nothing, whatever the arrays. A p-value outside [0, 1] or NaN,
-a NULL array with tests to read, and a NULL output are refused with 1, and nothing is printed.
+a NULL array with tests to read, a NULL output, and an output that overlaps the input are refused
+with 1, and nothing is printed.
 
 ### `int stats_wilson_interval(size_t successes, size_t trials, double *low_out, double *high_out)`
 
@@ -179,7 +180,8 @@ Returns the Wilson score interval of a binomial proportion at 95% confidence: wi
 normal's 0.975 quantile, `1.959963984540054`, the interval is center ± half-width, with both ends in
 [0, 1].
 
-0 trials, more successes than trials and a NULL output are refused with 1, and nothing is printed.
+0 trials, more successes than trials, a NULL output and one place for both ends are refused with 1,
+and nothing is printed.
 
 ### `int stats_percentile(const double *values, size_t count, size_t percent, double *percentile_out)`
 

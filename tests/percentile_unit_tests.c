@@ -219,11 +219,24 @@ static int check_refusals(void) {
   return failures;
 }
 
+/**
+ * Check that the result may be written into the array.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_output_in_array(void) {
+  double values[] = {3.0, 1.0, 2.0};
+  int status = stats_percentile(values, 3, 100, &values[1]);
+  return unit_test_report("stats_percentile()", status == 0 && values[1] == 3.0, "the result may be written into the array");
+}
+
 /** {@inheritdoc} */
 int run_percentile_unit_tests(void) {
   // Run every check; one failure does not hide the ones after it.
   int failures = check_known_percentiles();
   failures += check_order_of_values();
   failures += check_refusals();
+  failures += check_output_in_array();
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

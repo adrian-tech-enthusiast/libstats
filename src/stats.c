@@ -275,12 +275,57 @@ static int are_probabilities(const double *values, size_t count) {
   return 1;
 }
 
+/**
+ * Tell whether an address is the place of one of the values.
+ *
+ * @param const double *values
+ *   The values.
+ * @param size_t count
+ *   Their number.
+ * @param const double *address
+ *   The address.
+ *
+ * @return int
+ *   1 when it is, otherwise 0.
+ */
+static int array_holds_address(const double *values, size_t count, const double *address) {
+  // C allows < and > only inside one array, but == between any two addresses.
+  for (size_t i = 0; i < count; i++) {
+    if (&values[i] == address) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/**
+ * Tell whether two arrays share a place: then one of them starts inside the other.
+ *
+ * @param const double *first
+ *   The one array.
+ * @param const double *second
+ *   The other array.
+ * @param size_t count
+ *   The number of values in each.
+ *
+ * @return int
+ *   1 when they do, otherwise 0.
+ */
+static int arrays_overlap(const double *first, const double *second, size_t count) {
+  return array_holds_address(first, count, second) || array_holds_address(second, count, first);
+}
+
 /** {@inheritdoc} */
 int stats_holm_adjust(const double *p_values, size_t count, double *adjusted_out) {
   if (count == 0) {
     return 0;
   }
   if (p_values == NULL || adjusted_out == NULL) {
+    return 1;
+  }
+
+  // Each result needs all p-values, so none of them may be written over.
+  if (arrays_overlap(p_values, adjusted_out, count)) {
     return 1;
   }
   if (!are_probabilities(p_values, count)) {
@@ -370,7 +415,7 @@ static double wilson_half_width(double proportion, double trials) {
 
 /** {@inheritdoc} */
 int stats_wilson_interval(size_t successes, size_t trials, double *low_out, double *high_out) {
-  if (low_out == NULL || high_out == NULL) {
+  if (low_out == NULL || high_out == NULL || low_out == high_out) {
     return 1;
   }
   if (trials == 0 || successes > trials) {

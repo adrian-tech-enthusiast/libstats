@@ -86,11 +86,13 @@ double stats_chi_square(const double *observed, const double *expected, size_t c
  * @param size_t count
  *   The number of tests, m.
  * @param double *adjusted_out
- *   Receives the adjusted p-values, in the order of the input.
+ *   Receives the adjusted p-values, in the order of the input. It must not overlap the
+ *   input, because each result needs all p-values.
  *
  * @return int
  *   0 on success, also for a count of 0, where nothing is written. 1 when a p-value is
- *   outside 0 to 1 or a NaN, or when a pointer is NULL; nothing is written then.
+ *   outside 0 to 1 or a NaN, when a pointer is NULL, or when the two arrays overlap;
+ *   nothing is written then.
  *
  * @see https://www.jstor.org/stable/4615733
  *   Holm, S. (1979). A simple sequentially rejective multiple test procedure.
@@ -121,8 +123,8 @@ int stats_holm_adjust(const double *p_values, size_t count, double *adjusted_out
  *   Receives the upper end.
  *
  * @return int
- *   0 on success. 1 without a trial, with more successes than trials, or when a pointer
- *   is NULL; nothing is written then.
+ *   0 on success. 1 without a trial, with more successes than trials, when a pointer is
+ *   NULL, or when both ends have the same place; nothing is written then.
  *
  * @see https://doi.org/10.1080/01621459.1927.10502953
  *   Wilson, E. B. (1927). Probable inference, the law of succession, and statistical
@@ -147,7 +149,7 @@ int stats_wilson_interval(size_t successes, size_t trials, double *low_out, doub
  * @param size_t percent
  *   The percentile, from 1 to 100; 100 gives the largest value.
  * @param double *percentile_out
- *   Receives the value.
+ *   Receives the value. It may be a place in the array, because it is written last.
  *
  * @return int
  *   0 on success. 1 without a value, for a percentile outside 1 to 100, for a value that
