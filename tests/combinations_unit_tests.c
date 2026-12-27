@@ -17,9 +17,9 @@
 #define NAME_SIZE 256
 
 /**
- * The largest n of the two checks that go through whole rows of Pascal's triangle.
+ * The last row of Pascal's triangle whose numbers all fit in a size_t of 64 bits.
  */
-#define LAST_ROW 13
+#define LAST_ROW 67
 
 /**
  * One C(n, k) that is known.
@@ -68,6 +68,8 @@ static const struct combination_case combination_cases[] = {
   {67, 33, UINT64_C(14226520737620288370)},
   {68, 33, 0},
   {68, 34, 0},
+  {6074001000, 2, UINT64_C(18446744070963499500)},
+  {6074001001, 2, 0},
   {SIZE_MAX, 0, 1},
   {SIZE_MAX, 1, SIZE_MAX},
   {SIZE_MAX, 2, 0},

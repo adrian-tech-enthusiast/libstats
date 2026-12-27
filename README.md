@@ -21,7 +21,8 @@ statistics follow published papers, such as [Holm's of 1979](https://www.jstor.o
 - **Percentiles at the right rank:** `stats_percentile()` counts the rank in whole numbers, so no
   rounding moves it, and the result is always one of the values.
 - **P-values that are never 0:** `stats_monte_carlo_p_value()` counts the observed value as one of
-  the results, and sees a tie also when the last bits differ.
+  the results, and sees a tie also when the last bits differ. A simulation without a result (a
+  `NaN`) gives no p-value.
 - **No allocation and no state:** every function only calculates, with `double`, or exactly with whole
   numbers.
 
@@ -71,9 +72,15 @@ version 1.1.1:
    ldconfig -p | grep libstats.so
    ```
 
-To put the library into your program instead, link `libstats.a` from the same release. To build both
-yourself, clone the repository and run `.github/build.sh install`, which writes to `/usr/local`, or
-to the folder in `PREFIX`.
+To put the library into your program instead, download `libstats.a` from the same release, and link
+it with the mathematics library behind it:
+
+```bash
+gcc -o my_program my_program.c libstats.a -lm
+```
+
+To build both yourself, clone the repository and run `.github/build.sh install`, which writes to
+`/usr/local`, or to the folder in `PREFIX`.
 
 ## Usage
 
@@ -144,7 +151,9 @@ gcc -o my_program my_program.c -lstats
 
 ## API
 
-Each function is described in [`include/stats.h`](include/stats.h).
+Each function is described in [`include/stats.h`](include/stats.h). Those that write their result
+return a status: 0 is success, and 1 is a refused call, which writes nothing. No function prints
+anything.
 
 ### `size_t stats_combinations(size_t item_count, size_t chosen_count)`
 
@@ -160,36 +169,36 @@ Returns Pearson's chi-square statistic over the bins, the sum of (O − E)² / E
 `count == 0` gives 0, the empty sum, whatever the arrays. A NULL array with bins to read, or a
 negative or non-finite observed or expected count, gives `NAN`, never the perfect fit's 0. A bin
 with an expected count of 0 contributes 0 when its observed count is 0, and gives `INFINITY` when
-its observed count is above 0. A statistic that doesn't fit in a `double` is `INFINITY` too, and so is
-one with a difference of more than about 1.3e154, whose square doesn't fit.
+its observed count is above 0. A statistic that doesn't fit in a `double` is `INFINITY` too, and so
+is one with a difference of more than about 1.3e154, whose square doesn't fit. A difference of less
+than about 1.5e-162 adds 0.
 
 ### `int stats_holm_adjust(const double *p_values, size_t count, double *adjusted_out)`
 
-Returns Holm's (1979) adjusted p-values of a family of tests, in the input's order. Each test's
-adjusted p-value is the largest of (count − k) · w over the p-values w at or below its own, k the
-number of p-values strictly below w, capped at 1: the step-down form with ties, so equal p-values
-get equal adjusted ones.
+Writes Holm's (1979) adjusted p-values of a family of tests, in the input's order, and returns 0.
+Each test's adjusted p-value is the largest of (count − k) · w over the p-values w at or below its
+own, k the number of p-values strictly below w, capped at 1: the step-down form with ties, so equal
+p-values get equal adjusted ones.
 
 `count == 0` gives success and writes nothing, whatever the arrays. A p-value outside [0, 1] or NaN,
-a NULL array with tests to read, a NULL output, and an output that overlaps the input are refused
-with 1, and nothing is printed.
+a NULL array with tests to read, a NULL output, and an output that overlaps the input are refused.
 
 ### `int stats_wilson_interval(size_t successes, size_t trials, double *low_out, double *high_out)`
 
-Returns the Wilson score interval of a binomial proportion at 95% confidence: with z the standard
-normal's 0.975 quantile, `1.959963984540054`, the interval is center ± half-width, with both ends in
-[0, 1].
+Writes the two ends of the Wilson score interval of a binomial proportion at 95% confidence, and
+returns 0. With z the 97.5% quantile of the normal distribution, `1.959963984540054`, they are
+center ± half-width, and both are in [0, 1].
 
-0 trials, more successes than trials, a NULL output and one place for both ends are refused with 1,
-and nothing is printed.
+0 trials, more successes than trials, a NULL output and one place for both ends are refused.
 
-### `int stats_percentile(const double *values, size_t count, size_t percent, double *percentile_out)`
+### `int stats_percentile(const double *values, size_t count, double percent, double *percentile_out)`
 
-Writes the k-th smallest value, with k = percent · count / 100 rounded up: the nearest rank. The
-array stays as it is.
+Writes the k-th smallest value, with k = percent · count / 100 rounded up, and returns 0: the
+nearest rank. The array stays as it is.
 
-0 values, a percentile outside 1 to 100, a value that isn't finite and a NULL pointer are refused
-with 1, and nothing is printed.
+The percentile is from 0.001 to 100, with at most three decimals, so 2.5 and 97.5 are the ends of a
+95% interval. 0 values, any other percentile, a value that isn't finite and a NULL pointer are
+refused.
 
 ### `double stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance)`
 
@@ -197,9 +206,10 @@ Returns (1 + b) / (count + 1), with b the number of simulated values at or above
 or at most `tie_tolerance` · max(1, |observed|) below it (Davison and Hinkley, 1997; Phipson and
 Smyth, 2010).
 
-`count == 0` gives 1, whatever the array. A NULL array with values to read, an observed NaN, and a
-tolerance that is negative or not finite give `NAN`. So does a tolerance that is too large for a
-finite observed value: its product with max(1, |observed|) has to fit in a `double`.
+`count == 0` gives 1, whatever the array. A NULL array with values to read, an observed or a
+simulated NaN, and a tolerance that is negative or not finite give `NAN`. So does a tolerance that
+is too large for a finite observed value: its product with max(1, |observed|) has to fit in a
+`double`.
 
 ## From version 1 to version 2
 
@@ -209,7 +219,9 @@ finite observed value: its product with max(1, |observed|) has to fit in a `doub
 | `stats_holm_adjust()` with one array for the input and the output gave wrong numbers | It returns 1: use two arrays |
 | `stats_wilson_interval()` with one variable for both ends lost the lower end | It returns 1: use two variables |
 | `stats_monte_carlo_p_value()` with `NULL` and a count of 0 gave `NAN` | It gives 1 |
-| `stats_monte_carlo_p_value()` counted every value as a tie when the tolerance was too large | It gives `NAN` |
+| `stats_monte_carlo_p_value()` counted every value as a tie when the product of the tolerance and the observed value didn't fit in a `double` | It gives `NAN` |
+| `stats_monte_carlo_p_value()` counted a simulated `NaN` as a value below the observed one, which made the p-value smaller | It gives `NAN`: a simulation without a result is no evidence |
+| `stats_percentile()` took a `size_t`, and C cut 97.5 to 97 | It takes a `double` with at most three decimals; a whole number needs no change |
 
 All other calls give the same results, bit for bit.
 

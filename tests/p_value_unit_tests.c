@@ -69,7 +69,8 @@ struct p_value_answer {
 
 /**
  * The known answers. The tolerance is for numbers around 1, so it is 4 times as
- * wide for 4 and -4, and as wide as it is for 0.5 and 0.
+ * wide for 4 and -4, and as wide as it is for 0.5 and 0. A tolerance of three quarters of
+ * a last bit makes no tie, but 1 minus this tolerance is rounded to the value below 1.
  */
 static const struct p_value_answer p_value_answers[] = {
   {"no value above", 2.0, {1.0, 0.0, -5.0}, 0.0, 0.25},
@@ -78,6 +79,7 @@ static const struct p_value_answer p_value_answers[] = {
   {"an exact tie", 2.0, {2.0, 1.0, 1.0}, 0.0, 0.5},
   {"a tie one last bit below", 1.0, {1.0 - DBL_EPSILON / 2.0, 0.0, 0.0}, 1e-12, 0.5},
   {"one last bit below without a tolerance", 1.0, {1.0 - DBL_EPSILON / 2.0, 0.0, 0.0}, 0.0, 0.25},
+  {"one last bit below, with a tolerance of three quarters of it", 1.0, {1.0 - DBL_EPSILON / 2.0, 0.0, 0.0}, 0.375 * DBL_EPSILON, 0.25},
   {"at the tolerance and just outside, for 4", 4.0, {4.0 - 4.0 * TOLERANCE, 4.0 - 4.0 * TOLERANCE - SMALL_STEP, 0.0}, TOLERANCE, 0.5},
   {"at the tolerance and just outside, for -4", -4.0, {-4.0 - 4.0 * TOLERANCE, -4.0 - 4.0 * TOLERANCE - SMALL_STEP, -9.0}, TOLERANCE, 0.5},
   {"at the tolerance and just outside, for 0.5", 0.5, {0.5 - TOLERANCE, 0.5 - TOLERANCE - SMALL_STEP, -9.0}, TOLERANCE, 0.5},
@@ -88,8 +90,6 @@ static const struct p_value_answer p_value_answers[] = {
   {"the largest tolerance makes no tie with -infinity", 1.0, {-INFINITY, 2.0, 3.0}, DBL_MAX, 0.75},
   {"any finite tolerance does for +infinity", INFINITY, {INFINITY, DBL_MAX, 0.0}, DBL_MAX, 0.5},
   {"simulated infinities", 1.0, {INFINITY, -INFINITY, 0.0}, TOLERANCE, 0.5},
-  {"a simulated NaN is not above", 1.0, {NAN, 2.0, 0.0}, TOLERANCE, 0.5},
-  {"a simulated NaN is not above -infinity", -INFINITY, {NAN, 2.0, 0.0}, TOLERANCE, 0.75},
 };
 
 /**
@@ -156,7 +156,12 @@ static int check_no_simulations(void) {
  */
 static int check_refusals(void) {
   static const double simulated[SIMULATED_COUNT] = {1.0, 2.0, 3.0};
+  static const double first_failed[SIMULATED_COUNT] = {NAN, 2.0, 3.0};
+  static const double last_failed[SIMULATED_COUNT] = {1.0, 2.0, NAN};
   int failures = check_gives_nan(NAN, simulated, SIMULATED_COUNT, 0.0, "an observed NaN");
+  failures += check_gives_nan(1.0, first_failed, SIMULATED_COUNT, 0.0, "a simulated NaN at the first place");
+  failures += check_gives_nan(1.0, last_failed, SIMULATED_COUNT, 0.0, "a simulated NaN at the last place");
+  failures += check_gives_nan(INFINITY, last_failed, SIMULATED_COUNT, 0.0, "a simulated NaN beside an infinite observed value");
   failures += check_gives_nan(1.0, NULL, SIMULATED_COUNT, 0.0, "no array");
   failures += check_gives_nan(1.0, simulated, SIMULATED_COUNT, -TOLERANCE, "a negative tolerance");
   failures += check_gives_nan(1.0, simulated, SIMULATED_COUNT, NAN, "a tolerance of NaN");
