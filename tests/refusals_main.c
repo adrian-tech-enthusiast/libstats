@@ -1,3 +1,9 @@
+/**
+ * @file refusals_main.c
+ * @brief A program that makes every refused call of libstats and prints what comes back,
+ * to show that the library itself prints nothing.
+ */
+
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
