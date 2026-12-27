@@ -24,9 +24,9 @@ _Static_assert(INT_MAX == 2147483647, "libstats needs an int of 32 bits: it is t
 _Static_assert(DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024, "libstats needs the usual double of 64 bits (IEEE 754): its results would be rounded in another way");
 
 /**
- * The greatest common divisor of a and b, by Euclid's algorithm: the
+ * Find the greatest common divisor of two numbers by Euclid's algorithm: the
  * remainder of the larger by the smaller becomes the new smaller, and the
- * smaller the new larger, until the smaller is 0; the larger is then the gcd.
+ * smaller the new larger, until the smaller is 0; the larger is then the divisor.
  *
  * @param size_t a
  *   The first value.
@@ -49,7 +49,7 @@ static size_t greatest_common_divisor(size_t a, size_t b) {
 }
 
 /**
- * Gives the smaller one of two numbers.
+ * Give the smaller one of two numbers.
  *
  * @param size_t first
  *   The one number.
@@ -64,7 +64,7 @@ static size_t smaller_size(size_t first, size_t second) {
 }
 
 /**
- * Multiplies a number by a fraction, when the result is a whole number.
+ * Multiply a number by a fraction, when the result is a whole number.
  *
  * The number and the fraction are reduced first. So the product that is formed is the
  * result itself, and never the larger value * numerator, which may not fit.
@@ -81,10 +81,10 @@ static size_t smaller_size(size_t first, size_t second) {
  *   size_t.
  */
 static size_t multiply_by_fraction(size_t value, size_t numerator, size_t denominator) {
-  const size_t shared_divisor = greatest_common_divisor(value, denominator);
-  const size_t reduced_value = value / shared_divisor;
-  const size_t reduced_denominator = denominator / shared_divisor;
-  const size_t reduced_numerator = numerator / reduced_denominator;
+  size_t shared_divisor = greatest_common_divisor(value, denominator);
+  size_t reduced_value = value / shared_divisor;
+  size_t reduced_denominator = denominator / shared_divisor;
+  size_t reduced_numerator = numerator / reduced_denominator;
   if (reduced_value > (SIZE_MAX / reduced_numerator)) {
     return 0;
   }
@@ -99,11 +99,11 @@ size_t stats_combinations(size_t n, size_t k) {
 
   // C(n, k) and C(n, n - k) are the same number, and the smaller one of k and n - k
   // takes fewer steps: each step at least doubles the result then.
-  const size_t step_count = smaller_size(k, n - k);
+  size_t step_count = smaller_size(k, n - k);
   size_t combinations = 1;
   for (size_t i = 1; i <= step_count; i++) {
     // C(m, i) = C(m - 1, i - 1) * m / i. The last m is n.
-    const size_t m = n - step_count + i;
+    size_t m = n - step_count + i;
     combinations = multiply_by_fraction(combinations, m, i);
 
     // It doesn't fit in a size_t, and the larger C(n, k) doesn't either.
@@ -115,7 +115,7 @@ size_t stats_combinations(size_t n, size_t k) {
 }
 
 /**
- * Says whether a number is finite and not negative.
+ * Tell whether a number is finite and not negative.
  *
  * @param double value
  *   The number.
@@ -124,11 +124,11 @@ size_t stats_combinations(size_t n, size_t k) {
  *   1 when it is, otherwise 0.
  */
 static int is_finite_non_negative(double value) {
-  return (isfinite(value) != 0) && (value >= 0.0);
+  return isfinite(value) && value >= 0.0;
 }
 
 /**
- * Gives the term of one bin in Pearson's sum: (O - E)^2 / E.
+ * Give the term of one bin in Pearson's sum: (O - E)^2 / E.
  *
  * @param double observed_count
  *   The bin's observed count, O.
@@ -146,8 +146,8 @@ static double chi_square_term(double observed_count, double expected_count) {
   if (expected_count == 0.0) {
     return (observed_count > 0.0) ? (double)INFINITY : 0.0;
   }
-  const double deviation = observed_count - expected_count;
-  const double squared_deviation = deviation * deviation;
+  double deviation = observed_count - expected_count;
+  double squared_deviation = deviation * deviation;
   return squared_deviation / expected_count;
 }
 
@@ -158,7 +158,7 @@ double stats_chi_square(const double *observed, const double *expected, size_t c
   }
 
   // The 0 of a perfect fit would hide the caller's mistake.
-  if ((observed == NULL) || (expected == NULL)) {
+  if (observed == NULL || expected == NULL) {
     return NAN;
   }
 
@@ -195,7 +195,7 @@ static size_t count_p_values_below(const double *p_values, size_t count, double 
 }
 
 /**
- * Gives Holm's term of a p-value w: w times the number of p-values at or above it.
+ * Give Holm's term of a p-value w: w times the number of p-values at or above it.
  *
  * @param const double *p_values
  *   The p-values of every test, w among them.
@@ -208,13 +208,13 @@ static size_t count_p_values_below(const double *p_values, size_t count, double 
  *   The term, at least 0.
  */
 static double holm_term(const double *p_values, size_t count, double p_value) {
-  const size_t below = count_p_values_below(p_values, count, p_value);
-  const size_t at_or_above = count - below;
+  size_t below = count_p_values_below(p_values, count, p_value);
+  size_t at_or_above = count - below;
   return (double)at_or_above * p_value;
 }
 
 /**
- * Gives the adjusted p-value of one test.
+ * Give the adjusted p-value of one test.
  *
  * In the sorted step-down, it is the largest term up to the test's place. Every
  * p-value at or below its own is up to there, and equal ones have the same term, so
@@ -234,7 +234,7 @@ static double holm_adjusted_p_value(const double *p_values, size_t count, double
   double largest_term = 0.0;
   for (size_t i = 0; i < count; i++) {
     if (p_values[i] <= p_value) {
-      const double term = holm_term(p_values, count, p_values[i]);
+      double term = holm_term(p_values, count, p_values[i]);
       largest_term = (term > largest_term) ? term : largest_term;
     }
   }
@@ -242,7 +242,20 @@ static double holm_adjusted_p_value(const double *p_values, size_t count, double
 }
 
 /**
- * Says whether every value is a probability, from 0 to 1.
+ * Tell whether a number is a probability, from 0 to 1.
+ *
+ * @param double value
+ *   The number.
+ *
+ * @return int
+ *   1 when it is, otherwise 0; a NaN is none.
+ */
+static int is_probability(double value) {
+  return value >= 0.0 && value <= 1.0;
+}
+
+/**
+ * Tell whether every value is a probability.
  *
  * @param const double *values
  *   The values.
@@ -250,12 +263,11 @@ static double holm_adjusted_p_value(const double *p_values, size_t count, double
  *   Their number.
  *
  * @return int
- *   1 when all are, otherwise 0; a NaN is none.
+ *   1 when all are, otherwise 0.
  */
 static int are_probabilities(const double *values, size_t count) {
   for (size_t i = 0; i < count; i++) {
-    const int is_probability = (values[i] >= 0.0) && (values[i] <= 1.0);
-    if (is_probability == 0) {
+    if (!is_probability(values[i])) {
       return 0;
     }
   }
@@ -267,7 +279,7 @@ int stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count
   if (count == 0) {
     return 0;
   }
-  if ((p_values == NULL) || (adjusted_out == NULL)) {
+  if (p_values == NULL || adjusted_out == NULL) {
     return 1;
   }
   if (!are_probabilities(p_values, count)) {
@@ -284,15 +296,15 @@ int stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count
  * two-sided 97.5% quantile, 1.959963984540054, the value the 95%
  * interval tables cite.
  */
-#define WILSON_Z 1.959963984540054
+#define WILSON_Z_95 1.959963984540054
 
 /**
  * The z^2 in the formulas of the Wilson interval.
  */
-#define WILSON_Z_SQUARED (WILSON_Z * WILSON_Z)
+#define WILSON_Z_95_SQUARED (WILSON_Z_95 * WILSON_Z_95)
 
 /**
- * Gives the denominator of both parts of Wilson's interval: 1 + z^2/n.
+ * Give the denominator of both parts of Wilson's interval: 1 + z^2/n.
  *
  * @param double trials
  *   The number of trials, n.
@@ -301,12 +313,12 @@ int stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count
  *   The denominator.
  */
 static double wilson_denominator(double trials) {
-  const double correction = WILSON_Z_SQUARED / trials;
+  double correction = WILSON_Z_95_SQUARED / trials;
   return 1.0 + correction;
 }
 
 /**
- * Gives the center of Wilson's interval (Wilson 1927):
+ * Give the center of Wilson's interval (Wilson 1927):
  *   center = (p + z^2/(2n)) / (1 + z^2/n)
  *
  * @param double proportion
@@ -318,15 +330,15 @@ static double wilson_denominator(double trials) {
  *   The center.
  */
 static double wilson_center(double proportion, double trials) {
-  const double correction = WILSON_Z_SQUARED / trials;
-  const double half_correction = correction / 2.0;
-  const double numerator = proportion + half_correction;
-  const double denominator = wilson_denominator(trials);
+  double correction = WILSON_Z_95_SQUARED / trials;
+  double half_correction = correction / 2.0;
+  double numerator = proportion + half_correction;
+  double denominator = wilson_denominator(trials);
   return numerator / denominator;
 }
 
 /**
- * Gives the half-width of Wilson's interval (Wilson 1927):
+ * Give the half-width of Wilson's interval (Wilson 1927):
  *   half-width = (z / (1 + z^2/n)) * sqrt(p(1 - p)/n + z^2/(4n^2))
  *
  * @param double proportion
@@ -339,35 +351,35 @@ static double wilson_center(double proportion, double trials) {
  */
 static double wilson_half_width(double proportion, double trials) {
   // The variance of the proportion: p(1 - p)/n.
-  const double other_proportion = 1.0 - proportion;
-  const double variance_of_one_trial = proportion * other_proportion;
-  const double variance = variance_of_one_trial / trials;
+  double other_proportion = 1.0 - proportion;
+  double variance_of_one_trial = proportion * other_proportion;
+  double variance = variance_of_one_trial / trials;
 
   // What Wilson adds to it: z^2/(4n^2).
-  const double trials_squared = trials * trials;
-  const double correction_divisor = 4.0 * trials_squared;
-  const double correction = WILSON_Z_SQUARED / correction_divisor;
+  double trials_squared = trials * trials;
+  double correction_divisor = 4.0 * trials_squared;
+  double correction = WILSON_Z_95_SQUARED / correction_divisor;
 
-  const double corrected_variance = variance + correction;
-  const double standard_error = sqrt(corrected_variance);
-  const double denominator = wilson_denominator(trials);
-  const double factor = WILSON_Z / denominator;
+  double corrected_variance = variance + correction;
+  double standard_error = sqrt(corrected_variance);
+  double denominator = wilson_denominator(trials);
+  double factor = WILSON_Z_95 / denominator;
   return factor * standard_error;
 }
 
 /** {@inheritdoc} */
 int stats_wilson_interval(size_t successes, size_t trials, double *ci_low_out, double *ci_high_out) {
-  if ((ci_low_out == NULL) || (ci_high_out == NULL)) {
+  if (ci_low_out == NULL || ci_high_out == NULL) {
     return 1;
   }
-  if ((trials == 0) || (successes > trials)) {
+  if (trials == 0 || successes > trials) {
     return 1;
   }
-  const double proportion = (double)successes / (double)trials;
-  const double center = wilson_center(proportion, (double)trials);
-  const double half_width = wilson_half_width(proportion, (double)trials);
-  const double low = center - half_width;
-  const double high = center + half_width;
+  double proportion = (double)successes / (double)trials;
+  double center = wilson_center(proportion, (double)trials);
+  double half_width = wilson_half_width(proportion, (double)trials);
+  double low = center - half_width;
+  double high = center + half_width;
 
   // Without a success, or with successes only, one end is exactly 0 or 1, and rounding
   // would leave it a last bit beside that.
@@ -385,7 +397,7 @@ int stats_wilson_interval(size_t successes, size_t trials, double *ci_low_out, d
 static const uint64_t sign_bit = UINT64_C(1) << 63;
 
 /**
- * The place of a number in the order of all doubles.
+ * Give the place of a number in the order of all doubles.
  *
  * The bits of a double, read as a whole number, grow with it when it is
  * positive, and shrink when it is negative. So the negative ones are turned
@@ -406,7 +418,7 @@ static uint64_t place_of_value(double value) {
 }
 
 /**
- * The number at a place in the order of all doubles: place_of_value() backwards.
+ * Give the number at a place in the order of all doubles: place_of_value() backwards.
  *
  * @param uint64_t place
  *   The place.
@@ -415,14 +427,14 @@ static uint64_t place_of_value(double value) {
  *   The number.
  */
 static double value_at_place(uint64_t place) {
-  const uint64_t bits = ((place & sign_bit) != 0) ? (place & ~sign_bit) : ~place;
+  uint64_t bits = ((place & sign_bit) != 0) ? (place & ~sign_bit) : ~place;
   double value = 0.0;
   memcpy(&value, &bits, sizeof(value));
   return value;
 }
 
 /**
- * Counts the values up to a place in the order of all doubles.
+ * Count the values up to a place in the order of all doubles.
  *
  * @param const double *values
  *   The values.
@@ -437,7 +449,7 @@ static double value_at_place(uint64_t place) {
 static size_t count_values_up_to(const double *values, size_t count, uint64_t last_place) {
   size_t found = 0;
   for (size_t i = 0; i < count; i++) {
-    const uint64_t place = place_of_value(values[i]);
+    uint64_t place = place_of_value(values[i]);
     if (place <= last_place) {
       found++;
     }
@@ -465,7 +477,7 @@ struct place_range {
 };
 
 /**
- * Finds the places of the smallest and the largest value.
+ * Find the places of the smallest and the largest value.
  *
  * @param const double *values
  *   The values.
@@ -478,7 +490,7 @@ struct place_range {
 static struct place_range find_place_range(const double *values, size_t count) {
   struct place_range range = {.lowest = UINT64_MAX, .highest = 0};
   for (size_t i = 0; i < count; i++) {
-    const uint64_t place = place_of_value(values[i]);
+    uint64_t place = place_of_value(values[i]);
     range.lowest = (place < range.lowest) ? place : range.lowest;
     range.highest = (place > range.highest) ? place : range.highest;
   }
@@ -486,7 +498,7 @@ static struct place_range find_place_range(const double *values, size_t count) {
 }
 
 /**
- * Says whether the smallest and the largest value are finite, so that every value
+ * Tell whether the smallest and the largest value are finite, so that every value
  * between them is: the infinities and the NaNs stand at the two ends of the order.
  *
  * @param struct place_range range
@@ -496,13 +508,13 @@ static struct place_range find_place_range(const double *values, size_t count) {
  *   1 when all are finite, otherwise 0.
  */
 static int is_range_finite(struct place_range range) {
-  const double smallest = value_at_place(range.lowest);
-  const double largest = value_at_place(range.highest);
-  return (isfinite(smallest) != 0) && (isfinite(largest) != 0);
+  double smallest = value_at_place(range.lowest);
+  double largest = value_at_place(range.highest);
+  return isfinite(smallest) && isfinite(largest);
 }
 
 /**
- * Gives the rank of a percentile: percent * count / 100, rounded up (definition 1 of
+ * Give the rank of a percentile: percent * count / 100, rounded up (definition 1 of
  * Hyndman and Fan, 1996).
  *
  * @param size_t count
@@ -515,13 +527,13 @@ static int is_range_finite(struct place_range range) {
  */
 static size_t percentile_rank(size_t count, size_t percent) {
   // The hundreds and the rest are counted apart: percent * count may not fit.
-  const size_t rank_of_hundreds = (count / 100) * percent;
-  const size_t rank_of_rest = ((count % 100) * percent + 99) / 100;
+  size_t rank_of_hundreds = (count / 100) * percent;
+  size_t rank_of_rest = ((count % 100) * percent + 99) / 100;
   return rank_of_hundreds + rank_of_rest;
 }
 
 /**
- * Finds the value of a rank: it is at the first place that has as many values up to it.
+ * Find the value of a rank: it is at the first place that has as many values up to it.
  *
  * @param const double *values
  *   The values.
@@ -541,8 +553,8 @@ static double find_value_of_rank(const double *values, size_t count, size_t rank
 
   // Each round halves the places that are left, so 64 rounds are enough.
   while (lowest < highest) {
-    const uint64_t middle = lowest + (highest - lowest) / 2;
-    const size_t found = count_values_up_to(values, count, middle);
+    uint64_t middle = lowest + (highest - lowest) / 2;
+    size_t found = count_values_up_to(values, count, middle);
     if (found >= rank) {
       highest = middle;
     } else {
@@ -560,17 +572,17 @@ int stats_percentile(const double *values, size_t count, size_t percent, double 
   if (percent < 1 || percent > 100) {
     return 1;
   }
-  const struct place_range range = find_place_range(values, count);
+  struct place_range range = find_place_range(values, count);
   if (!is_range_finite(range)) {
     return 1;
   }
-  const size_t rank = percentile_rank(count, percent);
+  size_t rank = percentile_rank(count, percent);
   *percentile_out = find_value_of_rank(values, count, rank, range);
   return 0;
 }
 
 /**
- * Gives how far below the observed value a tie can be.
+ * Give how far below the observed value a tie can be.
  *
  * @param double observed
  *   The observed value.
@@ -584,12 +596,12 @@ static double tie_distance(double observed, double tie_tolerance) {
   if (!isfinite(observed)) {
     return 0.0;
   }
-  const double size_of_observed = fabs(observed);
+  double size_of_observed = fabs(observed);
   return tie_tolerance * fmax(1.0, size_of_observed);
 }
 
 /**
- * Says whether a simulated value counts as at or above the observed one.
+ * Tell whether a simulated value counts as at or above the observed one.
  *
  * @param double simulated
  *   The simulated value.
@@ -604,19 +616,19 @@ static double tie_distance(double observed, double tie_tolerance) {
 static int is_at_or_above(double simulated, double observed, double largest_distance) {
   // The difference of two close numbers is exact, so it is compared, and not a limit
   // that would be rounded.
-  const double distance = observed - simulated;
-  return (simulated >= observed) || (distance <= largest_distance);
+  double distance = observed - simulated;
+  return simulated >= observed || distance <= largest_distance;
 }
 
 /** {@inheritdoc} */
 double stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance) {
-  if ((simulated == NULL) || (isnan(observed) != 0)) {
+  if (simulated == NULL || isnan(observed)) {
     return NAN;
   }
   if (!is_finite_non_negative(tie_tolerance)) {
     return NAN;
   }
-  const double largest_distance = tie_distance(observed, tie_tolerance);
+  double largest_distance = tie_distance(observed, tie_tolerance);
   size_t at_or_above = 0;
   for (size_t i = 0; i < count; i++) {
     if (is_at_or_above(simulated[i], observed, largest_distance)) {
@@ -626,7 +638,7 @@ double stats_monte_carlo_p_value(double observed, const double *simulated, size_
 
   // The observed value counts as one of the results, so the p-value is never 0
   // (Phipson and Smyth, 2010, section 4).
-  const double results_at_or_above = 1.0 + (double)at_or_above;
-  const double results = 1.0 + (double)count;
+  double results_at_or_above = 1.0 + (double)at_or_above;
+  double results = 1.0 + (double)count;
   return results_at_or_above / results;
 }
