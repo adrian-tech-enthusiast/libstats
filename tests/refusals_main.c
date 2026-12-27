@@ -18,12 +18,12 @@ static void print_holm_refusals(void) {
   const double refused_p_values[] = {1.5, -0.5, NAN, INFINITY};
   const size_t refused_count = sizeof(refused_p_values) / sizeof(refused_p_values[0]);
   for (size_t i = 0; i < refused_count; i++) {
-    int status = stats_holm_adjust(&refused_p_values[i], adjusted, 1);
+    int status = stats_holm_adjust(&refused_p_values[i], 1, adjusted);
     printf("stats_holm_adjust, wrong p-value %zu: %d\n", i, status);
   }
   const double p_value = 0.5;
-  int no_input = stats_holm_adjust(NULL, adjusted, 1);
-  int no_output = stats_holm_adjust(&p_value, NULL, 1);
+  int no_input = stats_holm_adjust(NULL, 1, adjusted);
+  int no_output = stats_holm_adjust(&p_value, 1, NULL);
   printf("stats_holm_adjust, no input: %d\n", no_input);
   printf("stats_holm_adjust, no output: %d\n", no_output);
 }

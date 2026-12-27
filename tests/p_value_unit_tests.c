@@ -123,10 +123,13 @@ int run_p_value_unit_tests(void) {
   }
   const double simulated[SIMULATED_COUNT] = {1.0, 2.0, 3.0};
   const double without_simulations = stats_monte_carlo_p_value(9.0, simulated, 0, 0.0);
+  double without_array = stats_monte_carlo_p_value(9.0, NULL, 0, 0.0);
   failures += unit_test_value("no simulations give 1", without_simulations, 1.0, 0.0);
+  failures += unit_test_value("no simulations give 1, also without an array", without_array, 1.0, 0.0);
+  failures += check_gives_nan(NAN, NULL, 0, 0.0, "an observed NaN without simulations");
+  failures += check_gives_nan(1.0, NULL, 0, -TOLERANCE, "a negative tolerance without simulations");
   failures += check_gives_nan(NAN, simulated, SIMULATED_COUNT, 0.0, "an observed NaN");
   failures += check_gives_nan(1.0, NULL, SIMULATED_COUNT, 0.0, "no array");
-  failures += check_gives_nan(1.0, NULL, 0, 0.0, "no array and no simulations");
   failures += check_gives_nan(1.0, simulated, SIMULATED_COUNT, -TOLERANCE, "a negative tolerance");
   failures += check_gives_nan(1.0, simulated, SIMULATED_COUNT, NAN, "a tolerance of NaN");
   failures += check_gives_nan(1.0, simulated, SIMULATED_COUNT, INFINITY, "an infinite tolerance");
