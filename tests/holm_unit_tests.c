@@ -1,0 +1,279 @@
+/**
+ * @file holm_unit_tests.c
+ * @brief The unit tests of stats_holm_adjust().
+ */
+
+#include <math.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <test.h>
+#include "../include/stats.h"
+#include "holm_unit_tests.h"
+
+/**
+ * Room for the name of a check.
+ */
+#define NAME_SIZE 256
+
+/**
+ * The largest number of tests in a case of the table.
+ */
+#define MOST_TESTS 6
+
+/**
+ * The largest number of tests that are compared with the definition.
+ */
+#define LARGEST_FAMILY 40
+
+/**
+ * What an output holds before a call that must not write it.
+ */
+#define UNTOUCHED (-77.0)
+
+/**
+ * The p-values of some tests, and what the procedure makes of them.
+ */
+struct holm_case {
+  /**
+   * What the case is, for the line of the check.
+   *
+   * @var const char *name.
+   */
+  const char *name;
+
+  /**
+   * The number of tests.
+   *
+   * @var size_t count.
+   */
+  size_t count;
+
+  /**
+   * The p-value of each test.
+   *
+   * @var double p_values[MOST_TESTS].
+   */
+  double p_values[MOST_TESTS];
+
+  /**
+   * The adjusted p-value of each test.
+   *
+   * @var double adjusted[MOST_TESTS].
+   */
+  double adjusted[MOST_TESTS];
+};
+
+/**
+ * The cases, worked out by hand. Every number is a fraction whose denominator is a power
+ * of 2, so all products are exact, and the checks have no tolerance.
+ */
+static const struct holm_case holm_cases[] = {
+  {"a single test", 1, {0.25}, {0.25}},
+  {"two tests", 2, {0.0625, 0.5}, {0.125, 0.5}},
+  {"two tests that meet", 2, {0.125, 0.25}, {0.25, 0.25}},
+  {"the larger term of an earlier test", 3, {0.125, 0.25, 0.375}, {0.375, 0.5, 0.5}},
+  {"three equal p-values", 3, {0.25, 0.25, 0.25}, {0.75, 0.75, 0.75}},
+  {"a tie of the smallest two", 3, {0.5, 0.25, 0.25}, {0.75, 0.75, 0.75}},
+  {"nothing above 1", 3, {0.5, 0.5, 0.5}, {1.0, 1.0, 1.0}},
+  {"sorted p-values", 3, {0.015625, 0.03125, 0.0625}, {0.046875, 0.0625, 0.0625}},
+  {"the same ones reversed", 3, {0.0625, 0.03125, 0.015625}, {0.0625, 0.0625, 0.046875}},
+  {"six tests", 6, {0.03125, 0.5, 0.125, 0.0625, 0.25, 0.375}, {0.1875, 0.75, 0.5, 0.3125, 0.75, 0.75}},
+  {"a p-value of 0", 2, {0.0, 0.5}, {0.0, 0.5}},
+  {"a p-value of 1", 2, {1.0, 0.25}, {1.0, 0.5}},
+};
+
+/**
+ * Check one adjustment.
+ *
+ * @param const char *name
+ *   What it is.
+ * @param const double *p_values
+ *   The p-values, at most LARGEST_FAMILY.
+ * @param size_t count
+ *   Their number.
+ * @param const double *expected
+ *   The adjusted p-values that must come out.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_adjustment(const char *name, const double *p_values, size_t count, const double *expected) {
+  double adjusted[LARGEST_FAMILY] = {0.0};
+  int status = stats_holm_adjust(p_values, count, adjusted);
+  int failures = unit_test_report(name, status == 0, "it is accepted");
+  failures += unit_test_array(name, adjusted, expected, count, 0.0);
+  return failures;
+}
+
+/**
+ * Check every case of the table.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_cases(void) {
+  int failures = 0;
+  for (size_t i = 0; i < sizeof(holm_cases) / sizeof(holm_cases[0]); i++) {
+    const struct holm_case *family = &holm_cases[i];
+    failures += check_adjustment(family->name, family->p_values, family->count, family->adjusted);
+  }
+  return failures;
+}
+
+/**
+ * Adjust sorted p-values as Holm defines it: step by step from the smallest one, with
+ * the largest term so far.
+ *
+ * @param const double *sorted
+ *   The p-values, the smallest one first.
+ * @param size_t count
+ *   Their number.
+ * @param double *adjusted_out
+ *   Receives the adjusted p-values.
+ */
+static void step_down(const double *sorted, size_t count, double *adjusted_out) {
+  double largest_term = 0.0;
+  for (size_t i = 0; i < count; i++) {
+    double term = (double)(count - i) * sorted[i];
+    largest_term = fmax(largest_term, term);
+    adjusted_out[i] = fmin(largest_term, 1.0);
+  }
+}
+
+/**
+ * Turn an array round.
+ *
+ * @param const double *values
+ *   The values.
+ * @param size_t count
+ *   Their number.
+ * @param double *reversed_out
+ *   Receives them, the last one first.
+ */
+static void reverse(const double *values, size_t count, double *reversed_out) {
+  for (size_t i = 0; i < count; i++) {
+    reversed_out[i] = values[count - 1 - i];
+  }
+}
+
+/**
+ * Make sorted p-values: three equal ones each time, and in a large family some whose term
+ * is above 1.
+ *
+ * @param size_t count
+ *   How many to make.
+ * @param double *sorted_out
+ *   Receives them, the smallest one first.
+ */
+static void make_sorted_p_values(size_t count, double *sorted_out) {
+  for (size_t i = 0; i < count; i++) {
+    size_t step = i / 3;
+    sorted_out[i] = (double)(step * step) / 700.0;
+  }
+}
+
+/**
+ * Compare the function, which doesn't sort, with the definition, which does: for sorted
+ * p-values, and for the same ones reversed.
+ *
+ * @param size_t count
+ *   The number of tests, at most LARGEST_FAMILY.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_definition(size_t count) {
+  double sorted[LARGEST_FAMILY];
+  double expected[LARGEST_FAMILY];
+  double reversed[LARGEST_FAMILY];
+  double expected_reversed[LARGEST_FAMILY];
+  make_sorted_p_values(count, sorted);
+  step_down(sorted, count, expected);
+  reverse(sorted, count, reversed);
+  reverse(expected, count, expected_reversed);
+
+  char name[NAME_SIZE];
+  snprintf(name, sizeof(name), "stats_holm_adjust(), %zu tests as the definition has them", count);
+  int failures = check_adjustment(name, sorted, count, expected);
+  snprintf(name, sizeof(name), "stats_holm_adjust(), %zu tests in the opposite order", count);
+  failures += check_adjustment(name, reversed, count, expected_reversed);
+  return failures;
+}
+
+/**
+ * Check that a call is refused and writes nothing.
+ *
+ * @param const char *name
+ *   What is refused.
+ * @param double p_value
+ *   The second one of two p-values; the first one is right.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_refused_p_value(const char *name, double p_value) {
+  const double p_values[] = {0.25, p_value};
+  double adjusted[] = {UNTOUCHED, UNTOUCHED};
+  int status = stats_holm_adjust(p_values, 2, adjusted);
+  int is_untouched = adjusted[0] == UNTOUCHED && adjusted[1] == UNTOUCHED;
+  return unit_test_report("stats_holm_adjust()", status == 1 && is_untouched, name);
+}
+
+/**
+ * Check a NULL for each array: with a test to adjust, it is refused, and without, there
+ * is nothing to do.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_missing_arrays(void) {
+  double p_value = 0.25;
+  double adjusted = UNTOUCHED;
+  int without_input = stats_holm_adjust(NULL, 1, &adjusted);
+  int without_output = stats_holm_adjust(&p_value, 1, NULL);
+  int without_tests = stats_holm_adjust(NULL, 0, NULL);
+  int failures = unit_test_report("stats_holm_adjust()", without_input == 1, "no p-values are refused");
+  failures += unit_test_report("stats_holm_adjust()", without_output == 1, "no place for the result is refused");
+  failures += unit_test_report("stats_holm_adjust()", without_tests == 0, "no arrays and no tests are accepted");
+  return failures;
+}
+
+/**
+ * Check that the input and the output must not overlap. Two arrays that only touch are
+ * fine.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_overlap(void) {
+  double values[] = {0.25, 0.25, 0.25, 0.25};
+  int same = stats_holm_adjust(values, 2, values);
+  int behind = stats_holm_adjust(values, 2, &values[1]);
+  int before = stats_holm_adjust(&values[1], 2, values);
+  int is_untouched = values[0] == 0.25 && values[1] == 0.25 && values[2] == 0.25;
+  int touching_after = stats_holm_adjust(values, 2, &values[2]);
+  int touching_before = stats_holm_adjust(&values[2], 2, values);
+  int failures = unit_test_report("stats_holm_adjust()", same == 1, "one array for the input and the output is refused");
+  failures += unit_test_report("stats_holm_adjust()", behind == 1, "an output that starts inside the input is refused");
+  failures += unit_test_report("stats_holm_adjust()", before == 1, "an input that starts inside the output is refused");
+  failures += unit_test_report("stats_holm_adjust()", is_untouched, "a refused overlap writes nothing");
+  failures += unit_test_report("stats_holm_adjust()", touching_after == 0, "an output right after the input is accepted");
+  failures += unit_test_report("stats_holm_adjust()", touching_before == 0, "an output right before the input is accepted");
+  return failures;
+}
+
+/** {@inheritdoc} */
+int run_holm_unit_tests(void) {
+  int failures = check_cases();
+  for (size_t count = 1; count <= LARGEST_FAMILY; count++) {
+    failures += check_definition(count);
+  }
+  failures += check_refused_p_value("a p-value below 0 is refused", -0.125);
+  failures += check_refused_p_value("a p-value above 1 is refused", 1.125);
+  failures += check_refused_p_value("a p-value that is NaN is refused", NAN);
+  failures += check_refused_p_value("an infinite p-value is refused", INFINITY);
+  failures += check_missing_arrays();
+  failures += check_overlap();
+  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+}

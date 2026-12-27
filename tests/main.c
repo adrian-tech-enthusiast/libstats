@@ -1,27 +1,31 @@
-#include <stdlib.h>
+/**
+ * @file main.c
+ * @brief The unit tests of libstats: one group for each function.
+ */
+
+#include <stddef.h>
+#include <test.h>
+#include "chi_square_unit_tests.h"
+#include "combinations_unit_tests.h"
+#include "holm_unit_tests.h"
 #include "p_value_unit_tests.h"
 #include "percentile_unit_tests.h"
-#include "stats_unit_tests.h"
+#include "wilson_unit_tests.h"
 
 /**
- * Main Unit Testing controller function.
+ * Run every group.
  *
  * @return int
- *   EXIT_SUCCESS when every test passed, otherwise EXIT_FAILURE.
+ *   EXIT_SUCCESS when every check passed, otherwise EXIT_FAILURE.
  */
 int main(void) {
-  if (run_stats_unit_tests() != EXIT_SUCCESS) {
-    // Unit tests failed.
-    return EXIT_FAILURE;
-  }
-  if (run_percentile_unit_tests() != EXIT_SUCCESS) {
-    // Unit tests failed.
-    return EXIT_FAILURE;
-  }
-  if (run_p_value_unit_tests() != EXIT_SUCCESS) {
-    // Unit tests failed.
-    return EXIT_FAILURE;
-  }
-  // Unit tests succeeded.
-  return EXIT_SUCCESS;
+  static const struct unit_test_group groups[] = {
+    {"stats_combinations()", run_combinations_unit_tests},
+    {"stats_chi_square()", run_chi_square_unit_tests},
+    {"stats_holm_adjust()", run_holm_unit_tests},
+    {"stats_wilson_interval()", run_wilson_unit_tests},
+    {"stats_percentile()", run_percentile_unit_tests},
+    {"stats_monte_carlo_p_value()", run_p_value_unit_tests},
+  };
+  return unit_test_run_groups(groups, sizeof(groups) / sizeof(groups[0]), NULL, NULL);
 }

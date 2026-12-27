@@ -201,6 +201,18 @@ Smyth, 2010).
 tolerance that is negative or not finite give `NAN`. So does a tolerance that is too large for a
 finite observed value: its product with max(1, |observed|) has to fit in a `double`.
 
+## From version 1 to version 2
+
+| Version 1 | Version 2 |
+|---|---|
+| `stats_holm_adjust(p_values, adjusted_out, count)` | `stats_holm_adjust(p_values, count, adjusted_out)`; the compiler reports each old call |
+| `stats_holm_adjust()` with one array for the input and the output gave wrong numbers | It returns 1: use two arrays |
+| `stats_wilson_interval()` with one variable for both ends lost the lower end | It returns 1: use two variables |
+| `stats_monte_carlo_p_value()` with `NULL` and a count of 0 gave `NAN` | It gives 1 |
+| `stats_monte_carlo_p_value()` counted every value as a tie when the tolerance was too large | It gives `NAN` |
+
+All other calls give the same results, bit for bit.
+
 ## Contributing
 
 Bug reports and pull requests are welcome.

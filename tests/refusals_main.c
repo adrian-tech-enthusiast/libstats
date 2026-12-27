@@ -1,3 +1,9 @@
+/**
+ * @file refusals_main.c
+ * @brief A program that makes every refused call of libstats and prints what comes back,
+ * to show that the library itself prints nothing.
+ */
+
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -11,17 +17,17 @@
 #define ERROR_CAPTURE_FILE "refusals_error_capture.txt"
 
 /**
- * Makes every call that stats_holm_adjust() refuses, and prints what it returns.
+ * Make every call that stats_holm_adjust() refuses, and prints what it returns.
  */
 static void print_holm_refusals(void) {
   double adjusted[] = {0.0};
   const double refused_p_values[] = {1.5, -0.5, NAN, INFINITY};
-  const size_t refused_count = sizeof(refused_p_values) / sizeof(refused_p_values[0]);
+  size_t refused_count = sizeof(refused_p_values) / sizeof(refused_p_values[0]);
   for (size_t i = 0; i < refused_count; i++) {
     int status = stats_holm_adjust(&refused_p_values[i], 1, adjusted);
     printf("stats_holm_adjust, wrong p-value %zu: %d\n", i, status);
   }
-  const double p_value = 0.5;
+  double p_value = 0.5;
   int no_input = stats_holm_adjust(NULL, 1, adjusted);
   int no_output = stats_holm_adjust(&p_value, 1, NULL);
   printf("stats_holm_adjust, no input: %d\n", no_input);
@@ -31,7 +37,7 @@ static void print_holm_refusals(void) {
 }
 
 /**
- * Makes every call that stats_wilson_interval() refuses, and prints what it
+ * Make every call that stats_wilson_interval() refuses, and prints what it
  * returns.
  */
 static void print_wilson_refusals(void) {
@@ -50,12 +56,12 @@ static void print_wilson_refusals(void) {
 }
 
 /**
- * Makes every call that stats_percentile() refuses, and prints what it returns.
+ * Make every call that stats_percentile() refuses, and prints what it returns.
  */
 static void print_percentile_refusals(void) {
   double percentile = 0.0;
-  const double value = 1.0;
-  const double not_finite = INFINITY;
+  double value = 1.0;
+  double not_finite = INFINITY;
   int no_values = stats_percentile(NULL, 1, 50, &percentile);
   int empty = stats_percentile(&value, 0, 50, &percentile);
   int too_small = stats_percentile(&value, 1, 0, &percentile);
@@ -71,11 +77,11 @@ static void print_percentile_refusals(void) {
 }
 
 /**
- * Makes the calls that the other three functions answer with a special value, and
+ * Make the calls that the other three functions answer with a special value, and
  * prints that value.
  */
 static void print_special_results(void) {
-  const double count = 1.0;
+  double count = 1.0;
   double no_observed = stats_chi_square(NULL, &count, 1);
   int is_nan = (isnan(no_observed) != 0);
   double no_simulated = stats_monte_carlo_p_value(1.0, NULL, 1, 0.0);
@@ -89,7 +95,7 @@ static void print_special_results(void) {
 }
 
 /**
- * Makes every refused call of the library with the standard error in a file, and
+ * Make every refused call of the library with the standard error in a file, and
  * prints how many bytes came there: none.
  *
  * What it prints is compared with tests/expected/refusals.txt, so a line that the
