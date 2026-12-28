@@ -1,7 +1,7 @@
 /**
  * @file stats.h
- * @brief Statistics: the number of combinations, the chi-square statistic, Holm's
- * procedure, Wilson's interval, percentiles, and p-values from simulations.
+ * @brief Statistics: combinations, the chi-square statistic, Holm's procedure, Wilson's
+ * interval, percentiles, and p-values from simulations.
  *
  * What holds for all functions:
  *
@@ -10,6 +10,7 @@
  *   function says what it gives then.
  * - With a count above 0, a NULL array is a mistake of the caller. The function
  *   refuses it with the status 1, or gives NAN when it has no status.
+ *   stats_next_combination() has an answer of its own for it.
  *
  * Each statistic follows a paper, which stands with it.
  */
@@ -37,6 +38,56 @@
  * @see https://en.wikipedia.org/wiki/Binomial_coefficient
  */
 size_t stats_combinations(size_t item_count, size_t chosen_count);
+
+/**
+ * What came of a step from one combination to the next.
+ */
+enum stats_step {
+
+  /**
+   * The array holds the next combination.
+   */
+  STATS_STEP_TAKEN,
+
+  /**
+   * There is no next one: the array still holds the last combination.
+   */
+  STATS_STEP_END,
+
+  /**
+   * The array holds no combination, and stays as it is.
+   */
+  STATS_STEP_REFUSED
+};
+
+/**
+ * Go from one combination to the next, as a dictionary orders them: the last number moves
+ * first.
+ *
+ * A combination is an array of different numbers, the smallest first. Write the first one,
+ * and go on until the end:
+ *
+ * - From 1, 2, ..., k, with n as the largest number, the steps go through every way to
+ *   choose k of the numbers from 1 to n.
+ * - From 0, 1, ..., k - 1, with n - 1 as the largest number, they go through the places of
+ *   an array with n items.
+ *
+ * Both have stats_combinations(n, k) combinations, the first one included.
+ *
+ * @param size_t *combination
+ *   The combination, which becomes the next one.
+ * @param size_t chosen_count
+ *   How many numbers it has, k. With 0, there is only the empty combination, and the array
+ *   may be NULL.
+ * @param size_t largest
+ *   The largest number that a combination may have.
+ *
+ * @return enum stats_step
+ *   STATS_STEP_TAKEN when the array holds the next combination. STATS_STEP_END when it holds
+ *   the last one. STATS_STEP_REFUSED for a NULL array, for a number that isn't above the one
+ *   before it, and for one above the largest; nothing is written then.
+ */
+enum stats_step stats_next_combination(size_t *combination, size_t chosen_count, size_t largest);
 
 /**
  * Give Pearson's chi-square statistic: how far observed counts are from expected ones.
@@ -101,6 +152,31 @@ double stats_chi_square(const double *observed, const double *expected, size_t c
  *   Scandinavian Journal of Statistics, 6 (2), 65-70.
  */
 int stats_holm_adjust(const double *p_values, size_t count, double *adjusted_out);
+
+/**
+ * Adjust the p-values of some of the tests with Holm's procedure, as if there were no other
+ * tests.
+ *
+ * The number of tests in the formula of stats_holm_adjust() is the number of chosen ones. The
+ * p-value of another test is never read, so it can be a NaN, and its place in the results
+ * stays as it is.
+ *
+ * @param const double *p_values
+ *   The p-values, one for each test; those of the chosen tests from 0 to 1.
+ * @param const int *is_chosen
+ *   For each test, 0 when it is left out, and any other number when it is chosen.
+ * @param size_t count
+ *   The number of all tests, the chosen ones and the others.
+ * @param double *adjusted_out
+ *   Receives the adjusted p-value of each chosen test, at the place of the test. It must not
+ *   overlap one of the inputs.
+ *
+ * @return int
+ *   0 on success, also when no test is chosen, where nothing is written. 1 when the p-value of
+ *   a chosen test is outside 0 to 1 or a NaN, when a pointer is NULL, or when adjusted_out
+ *   overlaps an input; nothing is written then.
+ */
+int stats_holm_adjust_chosen(const double *p_values, const int *is_chosen, size_t count, double *adjusted_out);
 
 /**
  * Give Wilson's score interval of a proportion, at 95% confidence.
@@ -205,5 +281,57 @@ int stats_percentile(const double *values, size_t count, double percent, double 
  *   Cambridge University Press, chapter 4.
  */
 double stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance);
+
+/**
+ * The simulated values of several tests in one array: first all values of test 0, then all of
+ * test 1, and so on.
+ */
+struct stats_simulations {
+
+  /**
+   * The values. Those of test t begin at values[t * simulation_count].
+   *
+   * @var const double *values.
+   */
+  const double *values;
+
+  /**
+   * The number of tests.
+   *
+   * @var size_t test_count.
+   */
+  size_t test_count;
+
+  /**
+   * The number of simulations, which is the number of values of each test.
+   *
+   * @var size_t simulation_count.
+   */
+  size_t simulation_count;
+};
+
+/**
+ * Give the p-value of each of several tests against its simulated values.
+ *
+ * Each one is that of stats_monte_carlo_p_value(). So a test with an observed or a simulated
+ * NaN has no p-value: it gets NAN, and the other tests get theirs.
+ *
+ * @param const double *observed
+ *   The observed values, one for each test.
+ * @param const struct stats_simulations *simulations
+ *   The simulated values of all tests.
+ * @param double tie_tolerance
+ *   The tolerance for a tie, as for stats_monte_carlo_p_value(), the same for all tests.
+ * @param double *p_values_out
+ *   Receives the p-values, one for each test. It must not overlap the observed or the
+ *   simulated values.
+ *
+ * @return int
+ *   0 on success, also when a test gets NAN, and for 0 tests, where nothing is written. 1 for
+ *   a tolerance that is negative or not finite, when a pointer is NULL, when p_values_out
+ *   overlaps an input, or when the bytes of an array don't fit in a size_t; nothing is written
+ *   then.
+ */
+int stats_monte_carlo_p_values(const double *observed, const struct stats_simulations *simulations, double tie_tolerance, double *p_values_out);
 
 #endif // STATS_H

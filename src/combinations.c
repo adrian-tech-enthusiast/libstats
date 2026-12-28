@@ -1,6 +1,7 @@
 /**
  * @file combinations.c
- * @brief Count the ways to choose some of the items, exactly or not at all.
+ * @brief Count the ways to choose some of the items, exactly or not at all, and go through
+ * them.
  */
 
 #include <stddef.h>
@@ -61,4 +62,90 @@ size_t stats_combinations(size_t item_count, size_t chosen_count) {
     }
   }
   return combinations;
+}
+
+/**
+ * Tell whether an array holds a combination.
+ *
+ * @param const size_t *combination
+ *   The array.
+ * @param size_t chosen_count
+ *   How many numbers it has, at least 1.
+ * @param size_t largest
+ *   The largest number that a combination may have.
+ *
+ * @return int
+ *   1 when each number is above the one before it, and none is above the largest; otherwise 0.
+ */
+static int holds_combination(const size_t *combination, size_t chosen_count, size_t largest) {
+  for (size_t i = 1; i < chosen_count; i++) {
+    if (combination[i] <= combination[i - 1]) {
+      return 0;
+    }
+  }
+  return combination[chosen_count - 1] <= largest;
+}
+
+/**
+ * Give the largest number that a place of a combination can have: each place behind it needs
+ * a larger one.
+ *
+ * @param size_t place
+ *   The place, below chosen_count.
+ * @param size_t chosen_count
+ *   How many numbers the combination has.
+ * @param size_t largest
+ *   The largest number that a combination may have, at least chosen_count - 1.
+ *
+ * @return size_t
+ *   The number.
+ */
+static size_t largest_at(size_t place, size_t chosen_count, size_t largest) {
+  size_t places_behind = chosen_count - 1 - place;
+  return largest - places_behind;
+}
+
+/**
+ * Find the last number of a combination that can still grow. Behind it, every number is the
+ * largest one for its place.
+ *
+ * @param const size_t *combination
+ *   The combination, whose first number can grow.
+ * @param size_t chosen_count
+ *   How many numbers it has.
+ * @param size_t largest
+ *   The largest number that a combination may have.
+ *
+ * @return size_t
+ *   The place of the number.
+ */
+static size_t find_growing_place(const size_t *combination, size_t chosen_count, size_t largest) {
+  size_t place = chosen_count - 1;
+  while (combination[place] == largest_at(place, chosen_count, largest)) {
+    place--;
+  }
+  return place;
+}
+
+/** {@inheritdoc} */
+enum stats_step stats_next_combination(size_t *combination, size_t chosen_count, size_t largest) {
+  if (chosen_count == 0) {
+    return STATS_STEP_END;
+  }
+  if (combination == NULL || !holds_combination(combination, chosen_count, largest)) {
+    return STATS_STEP_REFUSED;
+  }
+
+  // When the first number can't grow, no other one can.
+  if (combination[0] == largest_at(0, chosen_count, largest)) {
+    return STATS_STEP_END;
+  }
+
+  // The number takes one step, and those behind it follow it without a gap.
+  size_t place = find_growing_place(combination, chosen_count, largest);
+  size_t grown = combination[place] + 1;
+  for (size_t i = place; i < chosen_count; i++) {
+    combination[i] = grown + (i - place);
+  }
+  return STATS_STEP_TAKEN;
 }

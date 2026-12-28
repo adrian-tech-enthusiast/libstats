@@ -20,17 +20,21 @@
  * Make a call that each function refuses.
  *
  * @return int
- *   The number of refused calls: 6 when all of them are.
+ *   The number of refused calls: 9 when all of them are.
  */
 static int count_refused_calls(void) {
   double result = 0.0;
   size_t combinations = stats_combinations(SIZE_MAX, 2);
   double statistic = stats_chi_square(NULL, NULL, 1);
   double p_value = stats_monte_carlo_p_value(1.0, NULL, 1, 0.0);
+  enum stats_step step = stats_next_combination(NULL, 1, 1);
   int refused_count = (combinations == 0) ? 1 : 0;
   refused_count += isnan(statistic) ? 1 : 0;
   refused_count += isnan(p_value) ? 1 : 0;
+  refused_count += (step == STATS_STEP_REFUSED) ? 1 : 0;
   refused_count += stats_holm_adjust(NULL, 1, &result);
+  refused_count += stats_holm_adjust_chosen(NULL, NULL, 1, &result);
+  refused_count += stats_monte_carlo_p_values(NULL, NULL, 0.0, &result);
   refused_count += stats_wilson_interval(2, 1, &result, NULL);
   refused_count += stats_percentile(NULL, 1, 50, &result);
   return refused_count;
@@ -45,7 +49,7 @@ int run_silence_unit_tests(void) {
   int refused_count = count_refused_calls();
   char printed[PRINTED_SIZE];
   long length = unit_test_take_errors(printed, sizeof(printed));
-  int failures = unit_test_report("a call that each function refuses", refused_count == 6, "all six are refused");
+  int failures = unit_test_report("a call that each function refuses", refused_count == 9, "all nine are refused");
   failures += unit_test_report("the standard error after the refused calls", length == 0, "it is empty");
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

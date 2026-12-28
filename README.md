@@ -4,25 +4,29 @@
 |---|---|
 | ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/adrian-tech-enthusiast/libstats/actions/workflows/unit-tests.yml) |
 
-A C library for statistics: the number of combinations, the chi-square statistic, the Holm
-adjustment for several tests, the Wilson interval, percentiles, and p-values from simulations. The
-statistics follow published papers, such as [Holm's of 1979](https://www.jstor.org/stable/4615733)
-and [Wilson's of 1927](https://doi.org/10.1080/01621459.1927.10502953).
+A C library for statistics: combinations, the chi-square statistic, the Holm adjustment for several
+tests, the Wilson interval, percentiles, and p-values from simulations. The statistics follow
+published papers, such as [Holm's of 1979](https://www.jstor.org/stable/4615733) and
+[Wilson's of 1927](https://doi.org/10.1080/01621459.1927.10502953).
 
 ## Features
 
 - **Combinations without overflow:** `stats_combinations()` gives C(n, k) exactly, or 0 when it
   doesn't fit in a `size_t`. Each step is reduced and checked before it is multiplied.
+- **Every combination in its turn:** `stats_next_combination()` goes from one to the next, and tells
+  the last one from an array that holds no combination.
 - **A chi-square that shows bad input:** a NULL array, or a count that is negative or not finite,
   gives `NAN`, never the 0 of a perfect fit.
 - **Holm's adjustment for several tests:** each test gets its adjusted p-value, in the order of the
-  input, and equal p-values get equal ones.
+  input, and equal p-values get equal ones. `stats_holm_adjust_chosen()` takes some of the tests and
+  leaves the places of the others as they are.
 - **An interval inside [0, 1]:** both ends of the Wilson interval stay there for every count.
 - **Percentiles at the right rank:** `stats_percentile()` counts the rank in whole numbers, so no
   rounding moves it, and the result is always one of the values.
 - **P-values that are never 0:** `stats_monte_carlo_p_value()` counts the observed value as one of
   the results, and sees a tie also when the last bits differ. A simulation without a result (a
-  `NaN`) gives no p-value.
+  `NaN`) gives no p-value. `stats_monte_carlo_p_values()` does it for several tests, whose simulated
+  values stand in one array.
 - **No allocation and no state:** every function only calculates, with `double`, or exactly with
   whole numbers.
 
@@ -31,11 +35,11 @@ and [Wilson's of 1927](https://doi.org/10.1080/01621459.1927.10502953).
 | Source | What the library takes from it | Where |
 |---|---|---|
 | Karl Pearson, [On the criterion that a given system of deviations from the probable in the case of a correlated system of variables is such that it can be reasonably supposed to have arisen from random sampling](https://doi.org/10.1080/14786440009463897) (Philosophical Magazine, 1900) | the chi-square statistic | `stats_chi_square()` |
-| Sture Holm, [A simple sequentially rejective multiple test procedure](https://www.jstor.org/stable/4615733) (Scandinavian Journal of Statistics, 1979) | the procedure, as one adjusted p-value for each test | `stats_holm_adjust()` |
+| Sture Holm, [A simple sequentially rejective multiple test procedure](https://www.jstor.org/stable/4615733) (Scandinavian Journal of Statistics, 1979) | the procedure, as one adjusted p-value for each test | `stats_holm_adjust()`, `stats_holm_adjust_chosen()` |
 | Edwin B. Wilson, [Probable inference, the law of succession, and statistical inference](https://doi.org/10.1080/01621459.1927.10502953) (Journal of the American Statistical Association, 1927) | the interval of a proportion | `stats_wilson_interval()` |
 | Rob J. Hyndman and Yanan Fan, [Sample quantiles in statistical packages](https://doi.org/10.1080/00031305.1996.10473566) (The American Statistician, 1996), definition 1 | the percentile by the nearest rank | `stats_percentile()` |
-| Belinda Phipson and Gordon K. Smyth, [Permutation p-values should never be zero](https://doi.org/10.2202/1544-6115.1585) (Statistical Applications in Genetics and Molecular Biology, 2010; also on [arXiv](https://arxiv.org/abs/1603.05766)), section 4 | the p-value (b + 1) / (m + 1) | `stats_monte_carlo_p_value()` |
-| Anthony C. Davison and David V. Hinkley, [Bootstrap methods and their application](https://doi.org/10.1017/CBO9780511802843) (Cambridge University Press, 1997), chapter 4 | the same p-value | `stats_monte_carlo_p_value()` |
+| Belinda Phipson and Gordon K. Smyth, [Permutation p-values should never be zero](https://doi.org/10.2202/1544-6115.1585) (Statistical Applications in Genetics and Molecular Biology, 2010; also on [arXiv](https://arxiv.org/abs/1603.05766)), section 4 | the p-value (b + 1) / (m + 1) | `stats_monte_carlo_p_value()`, `stats_monte_carlo_p_values()` |
+| Anthony C. Davison and David V. Hinkley, [Bootstrap methods and their application](https://doi.org/10.1017/CBO9780511802843) (Cambridge University Press, 1997), chapter 4 | the same p-value | `stats_monte_carlo_p_value()`, `stats_monte_carlo_p_values()` |
 
 What is different:
 
@@ -45,7 +49,8 @@ What is different:
 - Section 4 of Phipson and Smyth assumes that no two values are equal. `stats_monte_carlo_p_value()`
   counts a value that is equal, or closer than your tolerance.
 
-`stats_combinations()` follows no paper: it computes the definition of C(n, k).
+`stats_combinations()` and `stats_next_combination()` follow no paper: the first one computes the
+definition of C(n, k), and the second one takes the combinations in the order of a dictionary.
 
 ## Requirements
 
@@ -53,7 +58,7 @@ You need a C11 compiler, such as `gcc` or `clang`. This library comes first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.2.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.2.0) or later | tells whether the results of `stats_holm_adjust()` would be written over the p-values |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.2.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.2.0) or later | tells whether the results for several tests would be written over what they are made from |
 
 The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program that
 uses libstats doesn't need it:
@@ -155,6 +160,102 @@ It prints:
 p-value = 0.182
 ```
 
+### Example 3: every pair of some players
+
+It prints who plays against whom, when each of four players meets each other one once. The numbers
+are places in the array, so the largest one is 3:
+
+```c
+#include <stats.h>
+#include <stdio.h>
+
+int main(void) {
+  const char *const players[] = {"Ana", "Ben", "Cleo", "Dan"};
+  size_t pair[] = {0, 1};
+  enum stats_step step = STATS_STEP_TAKEN;
+  while (step == STATS_STEP_TAKEN) {
+    printf("%s and %s\n", players[pair[0]], players[pair[1]]);
+    step = stats_next_combination(pair, 2, 3);
+  }
+
+  // Anything but the end is a mistake in the array.
+  return (step == STATS_STEP_END) ? 0 : 1;
+}
+```
+
+It prints:
+
+```text
+Ana and Ben
+Ana and Cleo
+Ana and Dan
+Ben and Cleo
+Ben and Dan
+Cleo and Dan
+```
+
+### Example 4: the p-values of several tests
+
+Two games were won, with 9 and with 5 points. For each one, there are four simulated games, and all
+eight results stand in one array:
+
+```c
+#include <stats.h>
+#include <stdio.h>
+
+int main(void) {
+  const double points[] = {9.0, 5.0};
+  const double simulated_points[] = {
+    4.0, 7.0, 5.0, 8.0, // The first game.
+    6.0, 3.0, 5.0, 2.0, // The second one.
+  };
+  const struct stats_simulations simulations = {
+    .values = simulated_points,
+    .test_count = 2,
+    .simulation_count = 4,
+  };
+  double p_values[2];
+  if (stats_monte_carlo_p_values(points, &simulations, 1e-9, p_values) != 0) {
+    return 1;
+  }
+  printf("p-values = %.1f and %.1f\n", p_values[0], p_values[1]);
+  return 0;
+}
+```
+
+It prints:
+
+```text
+p-values = 0.2 and 0.6
+```
+
+### Example 5: some of the tests in Holm's procedure
+
+Three tests ran, and the second one is only reported. So the other two are adjusted as if it hadn't
+run:
+
+```c
+#include <stats.h>
+#include <stdio.h>
+
+int main(void) {
+  const double p_values[] = {0.01, 0.04, 0.03};
+  const int is_chosen[] = {1, 0, 1};
+  double adjusted[3] = {0.0};
+  if (stats_holm_adjust_chosen(p_values, is_chosen, 3, adjusted) != 0) {
+    return 1;
+  }
+  printf("adjusted = %.2f and %.2f\n", adjusted[0], adjusted[2]);
+  return 0;
+}
+```
+
+It prints:
+
+```text
+adjusted = 0.02 and 0.03
+```
+
 ### Compiling
 
 Save an example as `my_program.c`, and link it with the library:
@@ -166,8 +267,8 @@ gcc -o my_program my_program.c -lstats
 ## API
 
 Each function is described in [`include/stats.h`](include/stats.h). Those that write their result
-return a status: 0 is success, and 1 is a refused call, which writes nothing. No function prints
-anything.
+return a status: 0 is success, and 1 is a refused call, which writes nothing.
+`stats_next_combination()` has three answers. No function prints anything.
 
 ### `stats_combinations()`
 
@@ -179,6 +280,26 @@ Returns C(n, k), the number of ways to choose k of n items.
 
 More chosen items than there are give 0; none and all of them give 1. The value 0 also means that
 C(n, k) doesn't fit in a `size_t`: the result is exact or refused, never a wrapped integer.
+
+### `stats_next_combination()`
+
+```c
+enum stats_step stats_next_combination(size_t *combination, size_t chosen_count, size_t largest);
+```
+
+Changes an array that holds a combination, different numbers with the smallest first, into the next
+one, as a dictionary orders them: 1 2 3 becomes 1 2 4. Write the first one yourself: 1, 2, ..., k
+for the numbers from 1 to n, with n as the largest, or 0, 1, ..., k − 1 for the places of an array
+with n items, with n − 1 as the largest.
+
+| Answer | What it means |
+|---|---|
+| `STATS_STEP_TAKEN` | the array holds the next combination |
+| `STATS_STEP_END` | the array still holds the last one |
+| `STATS_STEP_REFUSED` | the array holds no combination, and stays as it is |
+
+A NULL array, a number that isn't above the one before it, and one above the largest are refused.
+`chosen_count == 0` has only the empty combination, so the first step is the end, also with NULL.
 
 ### `stats_chi_square()`
 
@@ -208,6 +329,20 @@ p-values get equal adjusted ones.
 
 `count == 0` gives success and writes nothing, whatever the arrays. A p-value outside [0, 1] or NaN,
 a NULL array with tests to read, a NULL output, and an output that overlaps the input are refused.
+
+### `stats_holm_adjust_chosen()`
+
+```c
+int stats_holm_adjust_chosen(const double *p_values, const int *is_chosen, size_t count,
+                             double *adjusted_out);
+```
+
+Writes the adjusted p-values of the chosen tests, those with another number than 0 in `is_chosen`,
+as if there were no other tests, and returns 0. `count` is the number of all tests. The p-value of a
+test that isn't chosen is never read, and its place in `adjusted_out` stays as it is.
+
+`count == 0`, and a choice without a test, give success and write nothing. A chosen p-value outside
+[0, 1] or NaN, a NULL array with tests, and an output that overlaps an input are refused.
 
 ### `stats_wilson_interval()`
 
@@ -250,23 +385,47 @@ simulated NaN, and a tolerance that is negative or not finite give `NAN`. So doe
 is too large for a finite observed value: its product with max(1, |observed|) has to fit in a
 `double`.
 
+### `stats_monte_carlo_p_values()`
+
+```c
+int stats_monte_carlo_p_values(const double *observed, const struct stats_simulations *simulations,
+                               double tie_tolerance, double *p_values_out);
+```
+
+Writes the p-value of each test, the one that `stats_monte_carlo_p_value()` gives, and returns 0.
+`struct stats_simulations` describes the simulated values of all tests:
+
+| Field | What it is |
+|---|---|
+| `values` | the values, first all of test 0, then all of test 1; those of test t begin at `values[t * simulation_count]` |
+| `test_count` | the number of tests |
+| `simulation_count` | the number of simulations, which is the number of values of each test |
+
+A test with an observed or a simulated NaN gets `NAN`, and the other tests get their p-values. A
+tolerance that is negative or not finite, a NULL pointer with something to read or to write, an
+output that overlaps an input, and arrays whose bytes don't fit in a `size_t` are refused.
+`test_count == 0` gives success and writes nothing.
+
 ## How it is built
 
-Each function has a file of its own in `src/`, and no file calls another one:
+Each file in `src/` has one subject, and no file calls another one:
 
 | File | What it does |
 |---|---|
-| `combinations.c` | counts the ways to choose some of the items |
+| `combinations.c` | counts the ways to choose some of the items, and goes through them |
 | `chi_square.c` | compares counts with the expected ones |
-| `holm.c` | adjusts the p-values of several tests |
+| `holm.c` | adjusts the p-values of several tests, of all or of the chosen ones |
 | `wilson.c` | gives the interval of a proportion |
 | `percentile.c` | finds a percentile without sorting |
-| `p_value.c` | compares a result with simulated ones |
+| `p_value.c` | compares a result with simulated ones, for one test or for several |
 
 What they share comes from other libraries.
 [libnum](https://github.com/adrian-tech-enthusiast/libnum) has the questions about numbers, such as
 whether one is finite and not negative. It is one header, so its functions are compiled into this
 library. `allocator_blocks_overlap()` of liballocator tells whether two arrays share a value.
+
+Holm's procedure stands once in `holm.c`, for a family of tests. For `stats_holm_adjust()`, the
+family is every test, and for `stats_holm_adjust_chosen()` the chosen ones.
 
 The way of `stats_percentile()` in `percentile.c` is the longest one. It reads the percentile as
 thousandths, so that its rank is a whole number. It finds the smallest and the largest value.

@@ -1,10 +1,14 @@
 /**
  * @file p_value.c
- * @brief Compare a result with simulated ones: the Monte Carlo p-value.
+ * @brief Compare a result with simulated ones: the Monte Carlo p-value, of one test or of
+ * several.
  */
 
 #include <math.h>
 #include <stddef.h>
+#include <stdint.h>
+#include <allocator.h>
+#include <allocator_size.h>
 #include <num.h>
 #include "../include/stats.h"
 
@@ -99,4 +103,84 @@ double stats_monte_carlo_p_value(double observed, const double *simulated, size_
   double results_at_or_above = 1.0 + (double)at_or_above;
   double results = 1.0 + (double)count;
   return results_at_or_above / results;
+}
+
+/**
+ * Tell whether every array that has something to read or to write is there.
+ *
+ * @param const double *observed
+ *   The observed values.
+ * @param const struct stats_simulations *simulations
+ *   The simulated values of at least one test.
+ * @param const double *p_values
+ *   The place for the p-values.
+ *
+ * @return int
+ *   1 when all of them are, otherwise 0.
+ */
+static int arrays_are_there(const double *observed, const struct stats_simulations *simulations, const double *p_values) {
+  int has_simulated = simulations->values != NULL || simulations->simulation_count == 0;
+  return observed != NULL && p_values != NULL && has_simulated != 0;
+}
+
+/**
+ * Tell whether the p-values can be written without a change of the observed and the simulated
+ * values.
+ *
+ * @param const double *observed
+ *   The observed values.
+ * @param const struct stats_simulations *simulations
+ *   The simulated values.
+ * @param const double *p_values
+ *   The place for the p-values.
+ *
+ * @return int
+ *   1 when they can. 0 when the place overlaps one of the inputs, or when the bytes of an
+ *   array don't fit in a size_t.
+ */
+static int arrays_are_apart(const double *observed, const struct stats_simulations *simulations, const double *p_values) {
+  // A size that doesn't fit is SIZE_MAX. Two blocks that large always overlap, so only the
+  // size of the simulated values needs a look.
+  size_t test_size = allocator_size_multiply(simulations->test_count, sizeof(double));
+  size_t simulated_size = allocator_size_multiply(test_size, simulations->simulation_count);
+  if (simulated_size == SIZE_MAX || allocator_blocks_overlap(observed, test_size, p_values, test_size)) {
+    return 0;
+  }
+  return !allocator_blocks_overlap(simulations->values, simulated_size, p_values, test_size);
+}
+
+/**
+ * Give the simulated values of one test.
+ *
+ * @param const struct stats_simulations *simulations
+ *   The simulated values of all tests.
+ * @param size_t test
+ *   The place of the test.
+ *
+ * @return const double*
+ *   Its values. NULL when there is no array, because C allows no step from there.
+ */
+static const double* simulated_values_of(const struct stats_simulations *simulations, size_t test) {
+  if (simulations->values == NULL) {
+    return NULL;
+  }
+  return &simulations->values[test * simulations->simulation_count];
+}
+
+/** {@inheritdoc} */
+int stats_monte_carlo_p_values(const double *observed, const struct stats_simulations *simulations, double tie_tolerance, double *p_values_out) {
+  if (simulations == NULL || !num_is_finite_non_negative(tie_tolerance)) {
+    return 1;
+  }
+  if (simulations->test_count == 0) {
+    return 0;
+  }
+  if (!arrays_are_there(observed, simulations, p_values_out) || !arrays_are_apart(observed, simulations, p_values_out)) {
+    return 1;
+  }
+  for (size_t i = 0; i < simulations->test_count; i++) {
+    const double *simulated = simulated_values_of(simulations, i);
+    p_values_out[i] = stats_monte_carlo_p_value(observed[i], simulated, simulations->simulation_count, tie_tolerance);
+  }
+  return 0;
 }
