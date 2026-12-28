@@ -168,8 +168,7 @@ static uint64_t percent_in_thousandths(double percent) {
   double thousandths = round(percent * THOUSANDTHS_OF_ONE_PERCENT);
 
   // Most decimals aren't exact in a double. But the nearest double to one with three
-  // decimals is what this division gives, so any other number has more of them. A NaN is
-  // equal to nothing.
+  // decimals is what this division gives, so any other number has more of them.
   double nearest_percent = thousandths / THOUSANDTHS_OF_ONE_PERCENT;
   return (nearest_percent == percent) ? (uint64_t)thousandths : 0;
 }
