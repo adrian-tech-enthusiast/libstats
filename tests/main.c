@@ -7,8 +7,11 @@
 #include <test.h>
 #include "chi_square_unit_tests.h"
 #include "combinations_unit_tests.h"
+#include "holm_chosen_unit_tests.h"
 #include "holm_unit_tests.h"
+#include "next_combination_unit_tests.h"
 #include "p_value_unit_tests.h"
+#include "p_values_unit_tests.h"
 #include "percentile_unit_tests.h"
 #include "silence_unit_tests.h"
 #include "wilson_unit_tests.h"
@@ -22,11 +25,14 @@
 int main(void) {
   static const struct unit_test_group groups[] = {
     {"stats_combinations()", run_combinations_unit_tests},
+    {"stats_next_combination()", run_next_combination_unit_tests},
     {"stats_chi_square()", run_chi_square_unit_tests},
     {"stats_holm_adjust()", run_holm_unit_tests},
+    {"stats_holm_adjust_chosen()", run_holm_chosen_unit_tests},
     {"stats_wilson_interval()", run_wilson_unit_tests},
     {"stats_percentile()", run_percentile_unit_tests},
     {"stats_monte_carlo_p_value()", run_p_value_unit_tests},
+    {"stats_monte_carlo_p_values()", run_p_values_unit_tests},
     {"what the functions print", run_silence_unit_tests},
   };
   return unit_test_run_groups(groups, sizeof(groups) / sizeof(groups[0]), NULL, NULL);
