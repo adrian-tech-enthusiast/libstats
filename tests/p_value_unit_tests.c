@@ -9,7 +9,6 @@
 #include <float.h>
 #include <math.h>
 #include <stddef.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <test.h>
 #include "../include/stats.h"
