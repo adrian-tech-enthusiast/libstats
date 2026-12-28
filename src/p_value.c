@@ -5,8 +5,8 @@
 
 #include <math.h>
 #include <stddef.h>
+#include <num.h>
 #include "../include/stats.h"
-#include "numbers.h"
 
 /**
  * Give how far below the observed value a tie can be.
@@ -74,26 +74,6 @@ static size_t count_at_or_above(const double *simulated, size_t count, double ob
   return at_or_above;
 }
 
-/**
- * Tell whether one of the values is a NaN.
- *
- * @param const double *values
- *   The values.
- * @param size_t count
- *   Their number.
- *
- * @return int
- *   1 when one is, otherwise 0.
- */
-static int array_holds_nan(const double *values, size_t count) {
-  for (size_t i = 0; i < count; i++) {
-    if (isnan(values[i])) {
-      return 1;
-    }
-  }
-  return 0;
-}
-
 /** {@inheritdoc} */
 double stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance) {
   if (simulated == NULL && count > 0) {
@@ -102,10 +82,10 @@ double stats_monte_carlo_p_value(double observed, const double *simulated, size_
 
   // A simulation without a result is no evidence, and to count it as below the observed
   // value would make the p-value smaller.
-  if (isnan(observed) || array_holds_nan(simulated, count)) {
+  if (isnan(observed) || num_holds_nan(simulated, count)) {
     return NAN;
   }
-  if (!stats_internal_is_finite_non_negative(tie_tolerance)) {
+  if (!num_is_finite_non_negative(tie_tolerance)) {
     return NAN;
   }
   double largest_distance = tie_distance(observed, tie_tolerance);
