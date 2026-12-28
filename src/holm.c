@@ -8,6 +8,8 @@
 
 #include <math.h>
 #include <stddef.h>
+#include <allocator.h>
+#include <num.h>
 #include "../include/stats.h"
 
 /**
@@ -115,79 +117,6 @@ static void adjust_holm_terms(const double *p_values, double *terms, size_t coun
   }
 }
 
-/**
- * Tell whether a number is a probability, from 0 to 1.
- *
- * @param double value
- *   The number.
- *
- * @return int
- *   1 when it is, otherwise 0; a NaN is none.
- */
-static int is_probability(double value) {
-  return value >= 0.0 && value <= 1.0;
-}
-
-/**
- * Tell whether every value is a probability.
- *
- * @param const double *values
- *   The values.
- * @param size_t count
- *   Their number.
- *
- * @return int
- *   1 when all are, otherwise 0.
- */
-static int are_probabilities(const double *values, size_t count) {
-  for (size_t i = 0; i < count; i++) {
-    if (!is_probability(values[i])) {
-      return 0;
-    }
-  }
-  return 1;
-}
-
-/**
- * Tell whether an address is the place of one of the values.
- *
- * @param const double *values
- *   The values.
- * @param size_t count
- *   Their number.
- * @param const double *address
- *   The address.
- *
- * @return int
- *   1 when it is, otherwise 0.
- */
-static int array_holds_address(const double *values, size_t count, const double *address) {
-  // C allows < and > only inside one array, but == between any two addresses.
-  for (size_t i = 0; i < count; i++) {
-    if (&values[i] == address) {
-      return 1;
-    }
-  }
-  return 0;
-}
-
-/**
- * Tell whether two arrays share a place: then one of them starts inside the other.
- *
- * @param const double *first
- *   The one array.
- * @param const double *second
- *   The other array.
- * @param size_t count
- *   The number of values in each.
- *
- * @return int
- *   1 when they do, otherwise 0.
- */
-static int arrays_overlap(const double *first, const double *second, size_t count) {
-  return array_holds_address(first, count, second) || array_holds_address(second, count, first);
-}
-
 /** {@inheritdoc} */
 int stats_holm_adjust(const double *p_values, size_t count, double *adjusted_out) {
   if (count == 0) {
@@ -198,10 +127,11 @@ int stats_holm_adjust(const double *p_values, size_t count, double *adjusted_out
   }
 
   // Each result needs all p-values, so none of them may be written over.
-  if (arrays_overlap(p_values, adjusted_out, count)) {
+  size_t size = count * sizeof(double);
+  if (allocator_blocks_overlap(p_values, size, adjusted_out, size)) {
     return 1;
   }
-  if (!are_probabilities(p_values, count)) {
+  if (!num_are_probabilities(p_values, count)) {
     return 1;
   }
   write_holm_terms(p_values, count, adjusted_out);

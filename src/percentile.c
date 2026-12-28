@@ -4,11 +4,22 @@
  *   largest value again and again, and count the values up to its middle, until one is left.
  */
 
+#include <float.h>
+#include <limits.h>
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <num.h>
 #include "../include/stats.h"
+
+/**
+ * What libstats assumes about the machine. A compiler that has it otherwise
+ * stops here with the message.
+ */
+_Static_assert(CHAR_BIT == 8, "libstats needs bytes of 8 bits: the sizes of its numbers are counted in them");
+_Static_assert(INT_MAX == 2147483647, "libstats needs an int of 32 bits: it is tested with no other");
+_Static_assert(DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024, "libstats needs the usual double of 64 bits (IEEE 754): its results would be rounded in another way");
 
 /**
  * The bit of a double that says that the number is negative.
@@ -151,14 +162,13 @@ static int is_range_finite(struct place_range range) {
  *   0.001 to 100, is a NaN, or has more than three decimals.
  */
 static uint64_t percent_in_thousandths(double percent) {
-  if (percent < 0.0 || percent > 100.0) {
+  if (!num_is_between(percent, 0.0, 100.0)) {
     return 0;
   }
   double thousandths = round(percent * THOUSANDTHS_OF_ONE_PERCENT);
 
   // Most decimals aren't exact in a double. But the nearest double to one with three
-  // decimals is what this division gives, so any other number has more of them. A NaN is
-  // equal to nothing.
+  // decimals is what this division gives, so any other number has more of them.
   double nearest_percent = thousandths / THOUSANDTHS_OF_ONE_PERCENT;
   return (nearest_percent == percent) ? (uint64_t)thousandths : 0;
 }

@@ -49,7 +49,20 @@ What is different:
 
 ## Requirements
 
-You need a C compiler, such as `gcc` or `clang`.
+You need a C11 compiler, such as `gcc` or `clang`. This library comes first:
+
+| Library | Version | What it does here |
+|---|---|---|
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.1.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.1.0) or later | tells whether the results of `stats_holm_adjust()` would be written over the p-values |
+
+The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program that
+uses libstats doesn't need it:
+
+| Library | Version | What it does here |
+|---|---|---|
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.0.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.0.0) or later | answers small questions about numbers |
+
+The library allocates nothing.
 
 ## Installation
 
@@ -72,15 +85,16 @@ version 2.0.1:
    ldconfig -p | grep libstats.so
    ```
 
-To put the library into your program instead, download `libstats.a` from the same release, and link
-it with the mathematics library behind it:
+To put the library into your program instead, download `libstats.a` from the same release, and
+`liballocator.a` from the one of liballocator, and link them in this order, with the mathematics
+library behind them:
 
 ```bash
-gcc -o my_program my_program.c libstats.a -lm
+gcc -o my_program my_program.c libstats.a liballocator.a -lm
 ```
 
-To build both yourself, clone the repository and run `.github/build.sh install`, which writes to
-`/usr/local`, or to the folder in `PREFIX`.
+To build both yourself, clone the repository, run `.github/build.sh`, and then
+`sudo .github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`.
 
 ## Usage
 
@@ -249,8 +263,10 @@ Each function has a file of its own in `src/`, and no file calls another one:
 | `percentile.c` | finds a percentile without sorting |
 | `p_value.c` | compares a result with simulated ones |
 
-`numbers.h` has what they share: what the library assumes about the machine, and whether a number
-is finite and not negative.
+What they share comes from other libraries.
+[libnum](https://github.com/adrian-tech-enthusiast/libnum) has the questions about numbers, such as
+whether one is finite and not negative. It is one header, so its functions are compiled into this
+library. `allocator_blocks_overlap()` of liballocator tells whether two arrays share a value.
 
 The way of `stats_percentile()` in `percentile.c` is the longest one. It reads the percentile as
 thousandths, so that its rank is a whole number. It finds the smallest and the largest value.

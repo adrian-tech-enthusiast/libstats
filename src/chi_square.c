@@ -5,8 +5,8 @@
 
 #include <math.h>
 #include <stddef.h>
+#include <num.h>
 #include "../include/stats.h"
-#include "numbers.h"
 
 /**
  * Give the term of one bin in Pearson's sum: (O - E)^2 / E.
@@ -21,7 +21,7 @@
  *   INFINITY. NAN when one of the two is negative or not finite.
  */
 static double chi_square_term(double observed_count, double expected_count) {
-  if (!stats_internal_is_finite_non_negative(observed_count) || !stats_internal_is_finite_non_negative(expected_count)) {
+  if (!num_is_finite_non_negative(observed_count) || !num_is_finite_non_negative(expected_count)) {
     return NAN;
   }
   if (expected_count == 0.0) {

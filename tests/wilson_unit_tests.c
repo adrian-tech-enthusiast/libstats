@@ -149,10 +149,11 @@ static struct interval interval_of(size_t successes, size_t trials) {
  */
 static int check_end(const char *case_name, const char *end_name, double actual, double expected) {
   int is_exact = expected == 0.0 || expected == 1.0;
-  double tolerance = (is_exact != 0) ? 0.0 : RELATIVE_TOLERANCE * expected;
+  double part = (is_exact != 0) ? 0.0 : RELATIVE_TOLERANCE;
+  long double tolerance = unit_test_tolerance(expected, part);
   char name[NAME_SIZE];
   snprintf(name, sizeof(name), "stats_wilson_interval(): %s, the %s", case_name, end_name);
-  return unit_test_value(name, actual, expected, tolerance);
+  return unit_test_value(name, actual, expected, (double)tolerance);
 }
 
 /**
@@ -208,9 +209,9 @@ static int holds_proportion(size_t successes, size_t trials) {
 static int is_mirrored(size_t successes, size_t trials) {
   struct interval of_successes = interval_of(successes, trials);
   struct interval of_failures = interval_of(trials - successes, trials);
-  double low_difference = fabs(of_successes.low - (1.0 - of_failures.high));
-  double high_difference = fabs(of_successes.high - (1.0 - of_failures.low));
-  return low_difference <= RELATIVE_TOLERANCE && high_difference <= RELATIVE_TOLERANCE;
+  int is_low_close = unit_test_is_close(of_successes.low, 1.0 - of_failures.high, RELATIVE_TOLERANCE);
+  int is_high_close = unit_test_is_close(of_successes.high, 1.0 - of_failures.low, RELATIVE_TOLERANCE);
+  return is_low_close != 0 && is_high_close != 0;
 }
 
 /**
