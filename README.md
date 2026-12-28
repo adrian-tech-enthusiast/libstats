@@ -53,7 +53,7 @@ You need a C11 compiler, such as `gcc` or `clang`. This library comes first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.1.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.1.0) or later | tells whether the results of `stats_holm_adjust()` would be written over the p-values |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.2.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.2.0) or later | tells whether the results of `stats_holm_adjust()` would be written over the p-values |
 
 The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program that
 uses libstats doesn't need it:
@@ -93,7 +93,7 @@ library behind them:
 gcc -o my_program my_program.c libstats.a liballocator.a -lm
 ```
 
-To build both yourself, clone the repository, run `.github/build.sh`, and then
+To build the library yourself, clone the repository, run `.github/build.sh`, and then
 `sudo .github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`.
 
 ## Usage
