@@ -17,6 +17,8 @@ published papers, such as [Holm's of 1979](https://www.jstor.org/stable/4615733)
   the last one from an array that holds no combination.
 - **A chi-square that shows bad input:** a NULL array, or a count that is negative or not finite,
   gives `NAN`, never the 0 of a perfect fit.
+- **Bins that expect enough:** `stats_pool_bins()` puts neighboring bins together, until each pool
+  expects the least count that you ask for, such as 5.
 - **Holm's adjustment for several tests:** each test gets its adjusted p-value, in the order of the
   input, and equal p-values get equal ones. `stats_holm_adjust_chosen()` takes some of the tests and
   leaves the places of the others as they are.
@@ -49,8 +51,9 @@ What is different:
 - Section 4 of Phipson and Smyth assumes that no two values are equal. `stats_monte_carlo_p_value()`
   counts a value that is equal, or closer than your tolerance.
 
-`stats_combinations()` and `stats_next_combination()` follow no paper: the first one computes the
-definition of C(n, k), and the second one takes the combinations in the order of a dictionary.
+Three functions follow no paper. `stats_combinations()` computes the definition of C(n, k),
+`stats_next_combination()` takes the combinations in the order of a dictionary, and
+`stats_pool_bins()` fills one pool of bins after the other.
 
 ## Requirements
 
@@ -65,7 +68,7 @@ uses libstats doesn't need it:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.2.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.2.0) or later | answers small questions about numbers |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.4.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.4.0) or later | answers small questions about numbers |
 
 The library allocates nothing.
 
@@ -268,7 +271,8 @@ gcc -o my_program my_program.c -lstats
 
 Each function is described in [`include/stats.h`](include/stats.h). Those that write their result
 return a status: 0 is success, and 1 is a refused call, which writes nothing.
-`stats_next_combination()` has three answers. No function prints anything.
+`stats_next_combination()` has three answers, and `stats_pool_bins()` gives the number of pools,
+which is 0 for a refused call. No function prints anything.
 
 ### `stats_combinations()`
 
@@ -315,6 +319,36 @@ with an expected count of 0 contributes 0 when its observed count is 0, and give
 its observed count is above 0. A statistic that doesn't fit in a `double` is `INFINITY` too, and so
 is one with a difference of more than about 1.3e154, whose square doesn't fit. A difference of less
 than about 1.5e-162 adds 0.
+
+### `stats_pool_bins()`
+
+```c
+size_t stats_pool_bins(double *expected, size_t bin_count, double least_expected, size_t *pools_out);
+```
+
+Puts neighboring bins together, until each pool of them expects at least `least_expected`, and
+returns the number of pools. With few expected counts in a bin, one count more or less moves the
+chi-square statistic far; 5 is the usual least count.
+
+A pool takes one bin after the other, from the first to the last, as long as it expects fewer. When
+the last pool still expects fewer, its sum goes to the pool before it. Afterwards, the first places
+of `expected` have the counts of the pools, and `pools_out` has the pool of each bin, from 0. Put
+the observed counts together the same way, and give both arrays to `stats_chi_square()`:
+
+```c
+const double observed[] = {3.0, 1.0, 4.0, 8.0, 4.0};
+double expected[] = {1.0, 4.0, 6.0, 7.0, 2.0};
+size_t pools[5];
+size_t pool_count = stats_pool_bins(expected, 5, 5.0, pools);  // 3 pools, which expect 5, 6 and 9.
+double pooled[5] = {0.0};
+for (size_t bin = 0; bin < 5; bin++) {
+  pooled[pools[bin]] += observed[bin];  // 4, 4 and 12.
+}
+double statistic = stats_chi_square(pooled, expected, pool_count);
+```
+
+When all bins together expect fewer than `least_expected`, there is one pool. No bin, a NULL array,
+and an expected count or a least one that is negative or not finite give 0, and nothing is written.
 
 ### `stats_holm_adjust()`
 
@@ -414,6 +448,7 @@ Each file in `src/` has one subject, and no file calls another one:
 |---|---|
 | `combinations.c` | counts the ways to choose some of the items, and goes through them |
 | `chi_square.c` | compares counts with the expected ones |
+| `pool_bins.c` | puts bins together that expect too few counts |
 | `holm.c` | adjusts the p-values of several tests, of all or of the chosen ones |
 | `wilson.c` | gives the interval of a proportion |
 | `percentile.c` | finds a percentile without sorting |
