@@ -139,11 +139,14 @@ static int arrays_are_there(const double *observed, const struct stats_simulatio
  *   array don't fit in a size_t.
  */
 static int arrays_are_apart(const double *observed, const struct stats_simulations *simulations, const double *p_values) {
-  // A size that doesn't fit is SIZE_MAX. Two blocks that large always overlap, so only the
-  // size of the simulated values needs a look.
   size_t test_size = allocator_size_multiply(simulations->test_count, sizeof(double));
   size_t simulated_size = allocator_size_multiply(test_size, simulations->simulation_count);
-  if (simulated_size == SIZE_MAX || allocator_blocks_overlap(observed, test_size, p_values, test_size)) {
+
+  // SIZE_MAX says that a size doesn't fit. No array is that large.
+  if (test_size == SIZE_MAX || simulated_size == SIZE_MAX) {
+    return 0;
+  }
+  if (allocator_blocks_overlap(observed, test_size, p_values, test_size)) {
     return 0;
   }
   return !allocator_blocks_overlap(simulations->values, simulated_size, p_values, test_size);

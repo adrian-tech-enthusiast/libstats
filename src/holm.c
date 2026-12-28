@@ -7,12 +7,20 @@
  * by counting those at or above it.
  */
 
+#include <limits.h>
 #include <math.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <allocator.h>
 #include <allocator_size.h>
 #include <num.h>
 #include "../include/stats.h"
+
+/**
+ * The choice of the tests is an array of int. A compiler with another int stops here with
+ * the message.
+ */
+_Static_assert(INT_MAX == 2147483647, "libstats needs an int of 32 bits: it is tested with no other");
 
 /**
  * The tests that are adjusted together, among all tests of the caller.
@@ -139,8 +147,10 @@ static double largest_term_up_to(const struct holm_family *family, const double 
  *
  * In the sorted step-down, that is the largest term up to the test's place, and at most
  * 1. Every p-value at or below its own is up to there, and equal ones have the same
- * term, so no sorting is needed. The order doesn't matter either: a term that is replaced
- * already is the largest of a part of the same terms.
+ * term, so no sorting is needed. The order doesn't matter either, although the terms that are
+ * read are replaced one by one: a replaced one is the largest of a part of the same terms. Or
+ * it is 1 in place of a larger number, and both of them make 1 of every result that they are
+ * in.
  *
  * @param const struct holm_family *family
  *   The family.
@@ -154,6 +164,35 @@ static void adjust_holm_terms(const struct holm_family *family, double *terms) {
       terms[i] = fmin(largest_term, 1.0);
     }
   }
+}
+
+/**
+ * Tell whether the results can be written without a change of the family. Each of them needs
+ * all of it.
+ *
+ * @param const struct holm_family *family
+ *   The family.
+ * @param const double *adjusted
+ *   The place for the results.
+ *
+ * @return int
+ *   1 when they can. 0 when the place overlaps one of the inputs, or when the bytes of an
+ *   array don't fit in a size_t.
+ */
+static int arrays_are_apart(const struct holm_family *family, const double *adjusted) {
+  size_t size = allocator_size_multiply(family->count, sizeof(*adjusted));
+  size_t choice_size = allocator_size_multiply(family->count, sizeof(*family->is_chosen));
+
+  // SIZE_MAX says that a size doesn't fit. No array is that large.
+  if (size == SIZE_MAX || choice_size == SIZE_MAX) {
+    return 0;
+  }
+
+  // Without a choice there is no such array, and NULL shares nothing.
+  if (allocator_blocks_overlap(family->is_chosen, choice_size, adjusted, size)) {
+    return 0;
+  }
+  return !allocator_blocks_overlap(family->p_values, size, adjusted, size);
 }
 
 /**
@@ -175,15 +214,7 @@ static int adjust_family(const struct holm_family *family, double *adjusted_out)
     return 1;
   }
 
-  // Each result needs the whole family, so no part of it may be written over. A NULL shares
-  // nothing with another array. A size that doesn't fit is SIZE_MAX, and two blocks that large
-  // always overlap.
-  size_t size = allocator_size_multiply(family->count, sizeof(double));
-  size_t choice_size = allocator_size_multiply(family->count, sizeof(int));
-  if (allocator_blocks_overlap(family->p_values, size, adjusted_out, size) || allocator_blocks_overlap(family->is_chosen, choice_size, adjusted_out, size)) {
-    return 1;
-  }
-  if (!holds_probabilities(family)) {
+  if (!arrays_are_apart(family, adjusted_out) || !holds_probabilities(family)) {
     return 1;
   }
   write_holm_terms(family, adjusted_out);

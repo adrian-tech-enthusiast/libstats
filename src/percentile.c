@@ -14,11 +14,10 @@
 #include "../include/stats.h"
 
 /**
- * What libstats assumes about the machine. A compiler that has it otherwise
- * stops here with the message.
+ * This file reads the bits of a double, so it says which one the library needs. A compiler
+ * with another one stops here with the message.
  */
 _Static_assert(CHAR_BIT == 8, "libstats needs bytes of 8 bits: the sizes of its numbers are counted in them");
-_Static_assert(INT_MAX == 2147483647, "libstats needs an int of 32 bits: it is tested with no other");
 _Static_assert(DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024, "libstats needs the usual double of 64 bits (IEEE 754): its results would be rounded in another way");
 
 /**

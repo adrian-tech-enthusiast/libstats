@@ -18,17 +18,19 @@ published papers, such as [Holm's of 1979](https://www.jstor.org/stable/4615733)
 - **A chi-square that shows bad input:** a NULL array, or a count that is negative or not finite,
   gives `NAN`, never the 0 of a perfect fit.
 - **Bins that expect enough:** `stats_pool_bins()` puts neighboring bins together, until each pool
-  expects the least count that you ask for, such as 5.
+  expects the least count that you ask for, such as 5. A sum that only the rounding keeps below it
+  counts as enough.
 - **Holm's adjustment for several tests:** each test gets its adjusted p-value, in the order of the
   input, and equal p-values get equal ones. `stats_holm_adjust_chosen()` takes some of the tests and
   leaves the places of the others as they are.
-- **An interval inside [0, 1]:** both ends of the Wilson interval stay there for every count.
+- **An interval inside [0, 1]:** both ends of the Wilson interval, the one at 95% confidence, stay
+  there for every count.
 - **Percentiles at the right rank:** `stats_percentile()` counts the rank in whole numbers, so no
   rounding moves it, and the result is always one of the values.
-- **P-values that are never 0:** `stats_monte_carlo_p_value()` counts the observed value as one of
-  the results, and sees a tie also when the last bits differ. A simulation without a result (a
-  `NaN`) gives no p-value. `stats_monte_carlo_p_values()` does it for several tests, whose simulated
-  values stand in one array.
+- **P-values that are never 0:** `stats_monte_carlo_p_value()` counts the simulations at or above
+  the observed value, and that value as one of the results. It sees a tie also when the last bits
+  differ. A simulation without a result (a `NaN`) gives no p-value. `stats_monte_carlo_p_values()`
+  does it for several tests, whose simulated values stand in one array.
 - **No allocation and no state:** every function only calculates, with `double`, or exactly with
   whole numbers.
 
@@ -285,8 +287,8 @@ size_t stats_combinations(size_t item_count, size_t chosen_count);
 
 Returns C(n, k), the number of ways to choose k of n items.
 
-More chosen items than there are give 0; none and all of them give 1. The value 0 also means that
-C(n, k) doesn't fit in a `size_t`: the result is exact or refused, never a wrapped integer.
+More chosen items than there are give 0; none and all of them give 1. For any other call, 0 means
+that C(n, k) doesn't fit in a `size_t`: the result is exact or refused, never a wrapped integer.
 
 ### `stats_next_combination()`
 
@@ -335,8 +337,12 @@ chi-square statistic far; 5 is the usual least count.
 
 A pool takes one bin after the other, from the first to the last, as long as it expects fewer. When
 the last pool still expects fewer, its sum goes to the pool before it. Afterwards, the first places
-of `expected` have the counts of the pools, and `pools_out` has the pool of each bin, from 0. Put
-the observed counts together the same way, and give both arrays to `stats_chi_square()`:
+of `expected` have the counts of the pools, and `pools_out` has the pool of each bin, from 0.
+
+A sum that is below the least count only because it is rounded counts as enough: 0.1, 0.2, 4.1 and
+0.6 fill a pool of 5, although a `double` makes 4.999999999999999 of them.
+
+Put the observed counts together the same way, and give both arrays to `stats_chi_square()`:
 
 ```c
 const double observed[] = {3.0, 1.0, 4.0, 8.0, 4.0};
@@ -351,7 +357,8 @@ double statistic = stats_chi_square(pooled, expected, pool_count);
 ```
 
 When all bins together expect fewer than `least_expected`, there is one pool. No bin, a NULL array,
-and an expected count or a least one that is negative or not finite give 0, and nothing is written.
+an expected count or a least one that is negative or not finite, counts whose sum is above
+`DBL_MAX / 2`, and two arrays that overlap give 0, and nothing is written.
 
 ### `stats_holm_adjust()`
 
@@ -363,6 +370,10 @@ Writes Holm's (1979) adjusted p-values of a family of tests, in the input's orde
 Each test's adjusted p-value is the largest of (count − k) · w over the p-values w at or below its
 own, k the number of p-values strictly below w, capped at 1: the step-down form with ties, so equal
 p-values get equal adjusted ones.
+
+Nothing is sorted: the function goes through all p-values twice for each test, so four times as many
+tests take sixteen times as long. On a PC, 10,000 tests take less than a second, and 40,000 take
+some seconds.
 
 `count == 0` gives success and writes nothing, whatever the arrays. A p-value outside [0, 1] or NaN,
 a NULL array with tests to read, a NULL output, and an output that overlaps the input are refused.
@@ -435,9 +446,10 @@ Writes the p-value of each test, the one that `stats_monte_carlo_p_value()` give
 | `test_count` | the number of tests |
 | `simulation_count` | the number of simulations, which is the number of values of each test |
 
-A test with an observed or a simulated NaN gets `NAN`, and the other tests get their p-values. A
-tolerance that is negative or not finite, a NULL pointer with something to read or to write, an
-output that overlaps an input, and arrays whose bytes don't fit in a `size_t` are refused.
+A test with an observed or a simulated NaN gets `NAN`, and so does one whose observed value is too
+large for the tolerance, as above. The other tests get their p-values. A tolerance that is negative
+or not finite, a NULL pointer with something to read or to write, an output that overlaps an input,
+and arrays whose bytes don't fit in a `size_t` are refused.
 `test_count == 0` gives success and writes nothing.
 
 ## How it is built
@@ -457,7 +469,7 @@ Each file in `src/` has one subject, and no file calls another one:
 What they share comes from other libraries.
 [libnum](https://github.com/adrian-tech-enthusiast/libnum) has the questions about numbers, such as
 whether one is finite and not negative. It is one header, so its functions are compiled into this
-library. `allocator_blocks_overlap()` of liballocator tells whether two arrays share a value.
+library. `allocator_blocks_overlap()` of liballocator tells whether two arrays share a byte.
 
 Holm's procedure stands once in `holm.c`, for a family of tests. For `stats_holm_adjust()`, the
 family is every test, and for `stats_holm_adjust_chosen()` the chosen ones.
