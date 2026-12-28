@@ -5,6 +5,7 @@
 
 #include <math.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <test.h>
@@ -17,10 +18,10 @@
 #define NAME_SIZE 256
 
 /**
- * How far an end may be from the expected one, as a part of it: a square root can
- * differ in its last bit from one computer to the other.
+ * How far an end may be from the expected one, as a part of it. It is rounded about ten times,
+ * and a z that is wrong in its last four digits is seen.
  */
-#define RELATIVE_TOLERANCE 1e-12
+#define RELATIVE_TOLERANCE 1e-14
 
 /**
  * The largest number of trials for which every number of successes is tried.
@@ -85,6 +86,12 @@ struct wilson_case {
    */
   struct interval expected;
 };
+
+/**
+ * The numbers of trials below need more than 32 bits. A compiler with a smaller size_t stops
+ * here with the message.
+ */
+_Static_assert(SIZE_MAX == UINT64_MAX, "these tests need a size_t of 64 bits");
 
 /**
  * The cases. Their ends were calculated with 50 decimal digits, and rounded to the 17

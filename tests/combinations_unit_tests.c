@@ -17,6 +17,12 @@
 #define NAME_SIZE 256
 
 /**
+ * The table and the row below are those of 64 bits. A compiler with a smaller size_t stops here
+ * with the message.
+ */
+_Static_assert(SIZE_MAX == UINT64_MAX, "these tests need a size_t of 64 bits");
+
+/**
  * The last row of Pascal's triangle whose numbers all fit in a size_t of 64 bits.
  */
 #define LAST_ROW 67

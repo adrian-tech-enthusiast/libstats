@@ -12,7 +12,8 @@
  *   refuses it with the status 1, or gives NAN when it has no status.
  *   stats_next_combination() and stats_pool_bins() have answers of their own for it.
  *
- * Each statistic follows a paper, which stands with it.
+ * Each statistic follows a paper, which stands with it. stats_combinations(),
+ * stats_next_combination() and stats_pool_bins() follow none.
  */
 
 #ifndef STATS_H
@@ -33,7 +34,8 @@
  *
  * @return size_t
  *   C(n, k); it is 1 for k = 0 and for k = n. 0 when k is larger than n, where there
- *   is no way, and when C(n, k) doesn't fit in a size_t.
+ *   is no way, and when C(n, k) doesn't fit in a size_t. There is always a way when k is
+ *   at most n, so a 0 means then that the number doesn't fit.
  *
  * @see https://en.wikipedia.org/wiki/Binomial_coefficient
  */
@@ -131,26 +133,32 @@ double stats_chi_square(const double *observed, const double *expected, size_t c
  * fewer than the least count. Then the next pool begins. When the last pool still expects
  * fewer, its sum goes to the pool before it.
  *
+ * A sum that is below the least count only because it is rounded counts as enough: 0.1, 0.2,
+ * 4.1 and 0.6 fill a pool of 5, although a double makes 4.999999999999999 of them. That is so
+ * up to DBL_EPSILON times the sum for each addition. A bin alone is compared as it is.
+ *
  * The pools follow from the expected counts alone. The observed counts are put together the
  * same way, before stats_chi_square() gets both arrays with the number of pools:
  *
  *   pooled[pools[bin]] += observed[bin];
  *
  * @param double *expected
- *   The expected counts of the bins, each finite and not negative. Afterwards, the first
- *   places have the expected counts of the pools, and the others mean nothing.
+ *   The expected counts of the bins, each finite and not negative, and together at most
+ *   DBL_MAX / 2. Afterwards, the first places have the expected counts of the pools, and the
+ *   others mean nothing.
  * @param size_t bin_count
  *   The number of bins.
  * @param double least_expected
  *   The least count that a pool should expect, such as 5; finite and not negative. With 0,
  *   each bin is a pool of its own.
  * @param size_t *pools_out
- *   Receives the pool of each bin, from 0.
+ *   Receives the pool of each bin, from 0. It must not overlap the expected counts.
  *
  * @return size_t
  *   The number of pools. When all bins together expect fewer than the least count, it is 1. 0
- *   without a bin, for a NULL array, and when an expected count or the least one is negative
- *   or not finite; nothing is written then.
+ *   without a bin, for a NULL array, when an expected count or the least one is negative or
+ *   not finite, when the bins together expect more than DBL_MAX / 2, when the two arrays
+ *   overlap, or when their bytes don't fit in a size_t; nothing is written then.
  */
 size_t stats_pool_bins(double *expected, size_t bin_count, double least_expected, size_t *pools_out);
 
@@ -318,7 +326,8 @@ double stats_monte_carlo_p_value(double observed, const double *simulated, size_
 
 /**
  * The simulated values of several tests in one array: first all values of test 0, then all of
- * test 1, and so on.
+ * test 1, and so on. The two numbers have names here, because two arguments of one type could
+ * change places without a warning.
  */
 struct stats_simulations {
 
@@ -347,8 +356,9 @@ struct stats_simulations {
 /**
  * Give the p-value of each of several tests against its simulated values.
  *
- * Each one is that of stats_monte_carlo_p_value(). So a test with an observed or a simulated
- * NaN has no p-value: it gets NAN, and the other tests get theirs.
+ * Each one is that of stats_monte_carlo_p_value(). So a test has no p-value when its observed
+ * value or a simulated one is a NaN, or when the tolerance times its observed value doesn't fit
+ * in a double: it gets NAN, and the other tests get theirs.
  *
  * @param const double *observed
  *   The observed values, one for each test.

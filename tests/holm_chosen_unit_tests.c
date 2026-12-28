@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <test.h>
 #include "../include/stats.h"
 #include "holm_chosen_unit_tests.h"
@@ -231,6 +232,55 @@ static int check_missing_arrays(void) {
 }
 
 /**
+ * The places of the block below, and the first byte of the choice in it: the choice begins in
+ * the middle of one place and ends in the middle of the next one.
+ */
+#define BLOCK_COUNT 8
+#define CHOICE_START 28
+
+/**
+ * Adjust two chosen tests, with the choice and the results in one block.
+ *
+ * @param size_t start
+ *   The place of the block where the results begin.
+ *
+ * @return int
+ *   1 when results that share a byte with the choice are refused and change nothing, and any
+ *   others are written; otherwise 0.
+ */
+static int is_place_of_results_right(size_t start) {
+  static const double p_values[] = {0.25, 0.25};
+  static const int both[] = {1, 1};
+  double block[BLOCK_COUNT] = {0.0};
+  unsigned char *bytes = (unsigned char *)block;
+  void *choice = &bytes[CHOICE_START];
+  memcpy(choice, both, sizeof(both));
+  int status = stats_holm_adjust_chosen(p_values, choice, 2, &block[start]);
+  size_t first_byte = start * sizeof(double);
+  int is_apart = first_byte + sizeof(p_values) <= CHOICE_START || first_byte >= CHOICE_START + sizeof(both);
+  int expected_status = (is_apart != 0) ? 0 : 1;
+  int difference = memcmp(choice, both, sizeof(both));
+  return status == expected_status && difference == 0;
+}
+
+/**
+ * Check results at each place around the choice: before it, over the first test only, over the
+ * last one only, and behind it.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_places_of_results(void) {
+  int wrong_count = 0;
+  for (size_t start = 0; start + 2 <= BLOCK_COUNT; start++) {
+    if (!is_place_of_results_right(start)) {
+      wrong_count++;
+    }
+  }
+  return unit_test_report("stats_holm_adjust_chosen()", wrong_count == 0, "an output is refused exactly when it overlaps the choice");
+}
+
+/**
  * Check that the output must not overlap an input.
  *
  * @return int
@@ -283,6 +333,7 @@ int run_holm_chosen_unit_tests(void) {
   failures += check_refused_p_value("a chosen p-value that is infinite is refused", INFINITY);
   failures += check_missing_arrays();
   failures += check_overlap();
+  failures += check_places_of_results();
   failures += check_too_many_tests();
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

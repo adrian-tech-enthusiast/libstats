@@ -45,7 +45,7 @@ static int count_refused_calls(void) {
 /** {@inheritdoc} */
 int run_silence_unit_tests(void) {
   if (unit_test_keep_errors("build") != 0) {
-    (void)unit_test_report("the standard error", 0, "it can be kept");
+    (void)unit_test_report("the standard error", 0, "it can be kept in a file, which needs a folder build where the tests run");
     return EXIT_FAILURE;
   }
   int refused_count = count_refused_calls();

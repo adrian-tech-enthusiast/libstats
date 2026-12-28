@@ -2,13 +2,14 @@
  * @file pool_bins_unit_tests.c
  * @brief The unit tests of stats_pool_bins().
  *
- * Each pool is worked out by hand, and its count is exact in a double. So the checks have no
- * tolerance.
+ * Each pool is worked out by hand. Its count is exact in a double, or it is written with the
+ * last bits that the rounding gives it. So the checks have no tolerance.
  */
 
 #include <float.h>
 #include <math.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <test.h>
@@ -71,6 +72,10 @@ struct pool_case {
 /**
  * The cases. In the one about the sum, each of the two last bins is too small to change a 6 on
  * its own, and both together make it larger by its last bit.
+ *
+ * In those about the rounding, 0.1, 0.2, 4.1 and 0.6 make 5 - 4 * DBL_EPSILON, the double right
+ * below 5. After three additions, a sum may be too small by 3 * DBL_EPSILON * 5, which is
+ * 15 * DBL_EPSILON.
  */
 static const struct pool_case pool_cases[] = {
   {"bins that expect enough stay alone", {5, 6, 7, 8, 9}, 5, 5, {5, 6, 7, 8, 9}, {0, 1, 2, 3, 4}},
@@ -84,6 +89,13 @@ static const struct pool_case pool_cases[] = {
   {"all bins together expect too little", {1, 0.5, 1, 0.5, 1}, 5, 1, {4}, {0, 0, 0, 0, 0}},
   {"a least count of 0 leaves each bin alone", {0, 0, 1, 0, 2}, 0, 5, {0, 0, 1, 0, 2}, {0, 1, 2, 3, 4}},
   {"a least count with a fraction", {0.25, 0.25, 0.5, 0.25, 0.5}, 0.5, 3, {0.5, 0.5, 0.75}, {0, 0, 1, 2, 2}},
+  {"a sum that only the rounding keeps below the least count", {0.1, 0.2, 4.1, 0.6, 6}, 5, 2, {5 - 4 * DBL_EPSILON, 6}, {0, 0, 0, 0, 1}},
+  {"a last pool that only the rounding keeps below the least count", {6, 0.1, 0.2, 4.1, 0.6}, 5, 2, {6, 5 - 4 * DBL_EPSILON}, {0, 1, 1, 1, 1}},
+  {"a sum as small as three additions can make it", {1, 1, 1, 2 - 12 * DBL_EPSILON, 6}, 5, 2, {5 - 12 * DBL_EPSILON, 6}, {0, 0, 0, 0, 1}},
+  {"a sum that is smaller than three additions can make it", {1, 1, 1, 2 - 16 * DBL_EPSILON, 6}, 5, 1, {11 - 16 * DBL_EPSILON}, {0, 0, 0, 0, 0}},
+  {"a bin alone right below the least count needs a neighbor", {5 - 4 * DBL_EPSILON, 1, 6, 6, 6}, 5, 4, {6 - 4 * DBL_EPSILON, 6, 6, 6}, {0, 0, 1, 2, 3}},
+  {"a last bin alone right below the least count needs one too", {6, 6, 6, 6, 5 - 4 * DBL_EPSILON}, 5, 4, {6, 6, 6, 11}, {0, 1, 2, 3, 3}},
+  {"the additions of one pool don't count for the next one", {1, 1, 1, 2, 5 - 4 * DBL_EPSILON}, 5, 1, {10}, {0, 0, 0, 0, 0}},
   {"the last pool is added as one sum", {6, 6, 6, 4e-16, 4e-16}, 5, 3, {6, 6, 6 + 4 * DBL_EPSILON}, {0, 1, 2, 2, 2}},
 };
 
@@ -154,7 +166,99 @@ static int check_refused_number(double count, double least_expected, const char 
 }
 
 /**
- * Check every refusal.
+ * Check bins that expect together as much as they may, and bins that expect a little more, or
+ * more than a double can hold.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_largest_sum(void) {
+  static const double most[] = {DBL_MAX / 4, DBL_MAX / 4, 0.0};
+  static const double too_much[] = {DBL_MAX / 4, DBL_MAX / 4, DBL_MAX * DBL_EPSILON};
+  static const double infinite[] = {DBL_MAX / 2, DBL_MAX, DBL_MAX};
+  double expected[3];
+  size_t pools[3] = {9, 9, 9};
+  memcpy(expected, too_much, sizeof(expected));
+  size_t pool_count = stats_pool_bins(expected, 3, 5.0, pools);
+  int failures = unit_test_report("stats_pool_bins()", pool_count == 0 && pools[0] == 9, "bins that expect more than half of the largest number are refused");
+  failures += unit_test_array("the bins that expect more than that", expected, too_much, 3, 0.0);
+  memcpy(expected, infinite, sizeof(expected));
+  pool_count = stats_pool_bins(expected, 3, DBL_MAX, pools);
+  failures += unit_test_report("stats_pool_bins()", pool_count == 0 && pools[0] == 9, "bins whose sum is infinite are refused");
+  failures += unit_test_array("the bins whose sum is infinite", expected, infinite, 3, 0.0);
+  memcpy(expected, most, sizeof(expected));
+  pool_count = stats_pool_bins(expected, 3, DBL_MAX, pools);
+  failures += unit_test_report("stats_pool_bins()", pool_count == 1 && pools[2] == 0, "bins that expect half of the largest number are put together");
+  return failures + unit_test_value("the pool of half of the largest number", expected[0], DBL_MAX / 2, 0.0);
+}
+
+/**
+ * The places of the block below, and the bins and pools that lie in it.
+ */
+#define BLOCK_COUNT 8
+#define SHARED_COUNT 3
+
+/**
+ * Where the expected counts lie in the block.
+ */
+#define COUNTS_START 3
+
+/**
+ * Put three bins together, with the counts and the pools in one block. Both have 8 bytes for
+ * each bin.
+ *
+ * @param size_t start
+ *   The place of the block where the pools begin.
+ *
+ * @return int
+ *   1 when pools that share a byte with the counts are refused and change nothing, and any
+ *   others are written; otherwise 0.
+ */
+static int is_place_of_pools_right(size_t start) {
+  static const double counts[SHARED_COUNT] = {6.0, 7.0, 8.0};
+  double block[BLOCK_COUNT + 1] = {0.0};
+  memcpy(&block[COUNTS_START], counts, sizeof(counts));
+  void *place = &block[start];
+  size_t pool_count = stats_pool_bins(&block[COUNTS_START], SHARED_COUNT, 5.0, place);
+  int is_apart = start + SHARED_COUNT <= COUNTS_START || start >= COUNTS_START + SHARED_COUNT;
+  size_t expected_count = (is_apart != 0) ? SHARED_COUNT : 0;
+  return pool_count == expected_count && unit_test_are_same_numbers(&block[COUNTS_START], counts, SHARED_COUNT);
+}
+
+/**
+ * Check pools at each place around the expected counts: right before them, over the first of
+ * them, over all of them, over the last one and right behind them.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_overlap(void) {
+  int wrong_count = 0;
+  for (size_t start = 0; start <= COUNTS_START + SHARED_COUNT; start++) {
+    if (!is_place_of_pools_right(start)) {
+      wrong_count++;
+    }
+  }
+  return unit_test_report("stats_pool_bins()", wrong_count == 0, "the pools are refused exactly when they overlap the expected counts");
+}
+
+/**
+ * Check a number of bins whose counts have more bytes than fit in a size_t. Such a number
+ * comes from a call that failed.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_too_many_bins(void) {
+  double expected[] = {6.0, 6.0};
+  size_t pools[] = {9, 9};
+  size_t pool_count = stats_pool_bins(expected, SIZE_MAX / 8 + 2, 5.0, pools);
+  int is_untouched = expected[0] == 6.0 && pools[0] == 9;
+  return unit_test_report("stats_pool_bins()", pool_count == 0 && is_untouched != 0, "more bins than a size_t has bytes for are refused");
+}
+
+/**
+ * Check every refusal of a wrong number and of a missing array.
  *
  * @return int
  *   The number of failed checks.
@@ -180,5 +284,8 @@ int run_pool_bins_unit_tests(void) {
   int failures = check_pools();
   failures += check_few_bins();
   failures += check_refusals();
+  failures += check_largest_sum();
+  failures += check_overlap();
+  failures += check_too_many_bins();
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
