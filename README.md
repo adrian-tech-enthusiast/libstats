@@ -111,16 +111,18 @@ To build the library yourself, clone the repository, run `.github/build.sh`, and
 It counts the combinations of 6 out of 49, and computes a chi-square statistic over two categories:
 
 ```c
-#include <stats.h>
 #include <stdio.h>
+#include <stats.h>
 
 int main(void) {
-  printf("C(49, 6) = %zu\n", stats_combinations(49, 6));
+  size_t combination_count = stats_combinations(49, 6);
+  printf("C(49, 6) = %zu\n", combination_count);
 
   // How often each of two categories came, and how often it was expected.
   const double observed[] = {6.0, 2.0};
   const double expected[] = {4.0, 4.0};
-  printf("chi-square = %.1f\n", stats_chi_square(observed, expected, 2));
+  double chi_square = stats_chi_square(observed, expected, 2);
+  printf("chi-square = %.1f\n", chi_square);
   return 0;
 }
 ```
@@ -137,8 +139,8 @@ chi-square = 2.0
 A game was won with 9 points, and ten simulated games had the points below:
 
 ```c
-#include <stats.h>
 #include <stdio.h>
+#include <stats.h>
 
 int main(void) {
   const double simulated[] = {4.0, 7.0, 5.0, 9.0, 3.0, 6.0, 5.0, 8.0, 2.0, 6.0};
@@ -151,7 +153,8 @@ int main(void) {
   printf("90th percentile = %.1f\n", percentile);
 
   // How often chance alone gives 9 points or more.
-  printf("p-value = %.3f\n", stats_monte_carlo_p_value(9.0, simulated, 10, 1e-9));
+  double p_value = stats_monte_carlo_p_value(9.0, simulated, 10, 1e-9);
+  printf("p-value = %.3f\n", p_value);
   return 0;
 }
 ```
@@ -169,8 +172,8 @@ It prints who plays against whom, when each of four players meets each other one
 are places in the array, so the largest one is 3:
 
 ```c
-#include <stats.h>
 #include <stdio.h>
+#include <stats.h>
 
 int main(void) {
   const char *const players[] = {"Ana", "Ben", "Cleo", "Dan"};
@@ -203,8 +206,8 @@ Two games were won, with 9 and with 5 points. For each one, there are four simul
 eight results stand in one array:
 
 ```c
-#include <stats.h>
 #include <stdio.h>
+#include <stats.h>
 
 int main(void) {
   const double points[] = {9.0, 5.0};
@@ -238,8 +241,8 @@ Three tests ran, and the second one is only reported. So the other two are adjus
 run:
 
 ```c
-#include <stats.h>
 #include <stdio.h>
+#include <stats.h>
 
 int main(void) {
   const double p_values[] = {0.01, 0.04, 0.03};
@@ -367,8 +370,7 @@ a NULL array with tests to read, a NULL output, and an output that overlaps the 
 ### `stats_holm_adjust_chosen()`
 
 ```c
-int stats_holm_adjust_chosen(const double *p_values, const int *is_chosen, size_t count,
-                             double *adjusted_out);
+int stats_holm_adjust_chosen(const double *p_values, const int *is_chosen, size_t count, double *adjusted_out);
 ```
 
 Writes the adjusted p-values of the chosen tests, those with another number than 0 in `is_chosen`,
@@ -406,8 +408,7 @@ refused.
 ### `stats_monte_carlo_p_value()`
 
 ```c
-double stats_monte_carlo_p_value(double observed, const double *simulated, size_t count,
-                                 double tie_tolerance);
+double stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance);
 ```
 
 Returns (1 + b) / (count + 1), with b the number of simulated values at or above the observed one,
@@ -422,8 +423,7 @@ is too large for a finite observed value: its product with max(1, |observed|) ha
 ### `stats_monte_carlo_p_values()`
 
 ```c
-int stats_monte_carlo_p_values(const double *observed, const struct stats_simulations *simulations,
-                               double tie_tolerance, double *p_values_out);
+int stats_monte_carlo_p_values(const double *observed, const struct stats_simulations *simulations, double tie_tolerance, double *p_values_out);
 ```
 
 Writes the p-value of each test, the one that `stats_monte_carlo_p_value()` gives, and returns 0.
