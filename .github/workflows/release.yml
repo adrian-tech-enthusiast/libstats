@@ -11,4 +11,4 @@ permissions:
 jobs:
   release:
     name: Release
-    uses: adrian-tech-enthusiast/c-library-ci/.github/workflows/release.yml@591744a5d5aaa5df18b4f2b7737a84e4b52c036a  # v1.23.0
+    uses: adrian-tech-enthusiast/c-library-ci/.github/workflows/release.yml@142e7559a0571f36e4559adb97acab10aed2110b  # v1.24.0

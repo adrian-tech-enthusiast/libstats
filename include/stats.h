@@ -1,7 +1,7 @@
 /**
  * @file stats.h
- * @brief Statistics: combinations, the chi-square statistic, Holm's procedure, Wilson's
- * interval, percentiles, and p-values from simulations.
+ * @brief Statistics: combinations, the chi-square statistic and its bins, Holm's procedure,
+ * Wilson's interval, percentiles, and p-values from simulations.
  *
  * What holds for all functions:
  *
@@ -10,7 +10,7 @@
  *   function says what it gives then.
  * - With a count above 0, a NULL array is a mistake of the caller. The function
  *   refuses it with the status 1, or gives NAN when it has no status.
- *   stats_next_combination() has an answer of its own for it.
+ *   stats_next_combination() and stats_pool_bins() have answers of their own for it.
  *
  * Each statistic follows a paper, which stands with it.
  */
@@ -120,6 +120,39 @@ enum stats_step stats_next_combination(size_t *combination, size_t chosen_count,
  *   Magazine, 50 (302), 157-175.
  */
 double stats_chi_square(const double *observed, const double *expected, size_t count);
+
+/**
+ * Put neighboring bins together, until each pool of them expects enough for a chi-square test.
+ *
+ * With few expected counts in a bin, one count more or less moves the statistic far. So such
+ * bins are put together before the test, and 5 is the usual least count.
+ *
+ * A pool takes one bin after the other, from the first to the last, as long as it expects
+ * fewer than the least count. Then the next pool begins. When the last pool still expects
+ * fewer, its sum goes to the pool before it.
+ *
+ * The pools follow from the expected counts alone. The observed counts are put together the
+ * same way, before stats_chi_square() gets both arrays with the number of pools:
+ *
+ *   pooled[pools[bin]] += observed[bin];
+ *
+ * @param double *expected
+ *   The expected counts of the bins, each finite and not negative. Afterwards, the first
+ *   places have the expected counts of the pools, and the others mean nothing.
+ * @param size_t bin_count
+ *   The number of bins.
+ * @param double least_expected
+ *   The least count that a pool should expect, such as 5; finite and not negative. With 0,
+ *   each bin is a pool of its own.
+ * @param size_t *pools_out
+ *   Receives the pool of each bin, from 0.
+ *
+ * @return size_t
+ *   The number of pools. When all bins together expect fewer than the least count, it is 1. 0
+ *   without a bin, for a NULL array, and when an expected count or the least one is negative
+ *   or not finite; nothing is written then.
+ */
+size_t stats_pool_bins(double *expected, size_t bin_count, double least_expected, size_t *pools_out);
 
 /**
  * Adjust the p-values of several tests for their number, with Holm's procedure.
