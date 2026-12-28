@@ -52,6 +52,7 @@
  * One percentile of the numbers from 1 to count.
  */
 struct percentile_answer {
+
   /**
    * The number of values.
    *
@@ -109,6 +110,7 @@ static const struct percentile_answer many_values_answers[] = {
  * One array with values that are hard to order.
  */
 struct percentile_order_case {
+
   /**
    * What the case is, for the pass or fail line.
    *

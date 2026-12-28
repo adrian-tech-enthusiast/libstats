@@ -28,6 +28,7 @@
  * Some bins and their statistic.
  */
 struct chi_square_case {
+
   /**
    * What the case is, for the line of the check.
    *

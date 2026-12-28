@@ -92,6 +92,7 @@ static size_t count_values_up_to(const double *values, size_t count, uint64_t la
  * The places of the smallest and the largest one of some values.
  */
 struct place_range {
+
   /**
    * The place of the smallest value.
    *

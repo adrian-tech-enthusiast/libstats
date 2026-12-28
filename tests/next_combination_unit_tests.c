@@ -197,7 +197,7 @@ static int check_steps(void) {
     size_t combination[3];
     memcpy(combination, known->before, sizeof(combination));
     enum stats_step step = stats_next_combination(combination, 3, known->largest);
-    int is_expected = memcmp(combination, known->after, sizeof(combination)) == 0;
+    int is_expected = (memcmp(combination, known->after, sizeof(combination)) == 0);
     failures += unit_test_report("stats_next_combination()", step == known->step && is_expected != 0, known->name);
   }
   return failures;
