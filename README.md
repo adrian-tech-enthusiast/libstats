@@ -61,14 +61,14 @@ You need a C11 compiler, such as `gcc` or `clang`. This library comes first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.2.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.2.0) or later | tells whether the results for several tests would be written over what they are made from |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.2.1](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.2.1) or later | tells whether the results for several tests would be written over what they are made from |
 
 The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program that
 uses libstats doesn't need it:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.4.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.4.0) or later | answers small questions about numbers |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.5.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.5.0) or later | answers small questions about numbers |
 
 The library allocates nothing.
 
@@ -76,12 +76,12 @@ The library allocates nothing.
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libstats/releases). These commands install
-version 2.3.0:
+version 2.3.1:
 
 1. Download the library and its header:
 
    ```bash
-   VERSION=v2.3.0
+   VERSION=v2.3.1
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libstats/releases/download/$VERSION/libstats.so -o /usr/local/lib/libstats.so
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libstats/$VERSION/include/stats.h -o /usr/local/include/stats.h
    ```
