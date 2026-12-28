@@ -132,13 +132,13 @@ struct percentile_order_case {
 };
 
 /**
- * Negative numbers, equal ones, neighbours, and the smallest and largest doubles.
+ * Negative numbers, equal ones, neighbors, and the smallest and largest doubles.
  */
 static const struct percentile_order_case percentile_order_cases[] = {
   {"negative and positive values", {2.5, -3.0, 0.0, -0.5, 7.0}, {-3.0, -0.5, 0.0, 2.5, 7.0}},
   {"equal values", {4.0, 1.0, 4.0, 1.0, 4.0}, {1.0, 1.0, 4.0, 4.0, 4.0}},
   {"one value five times", {-2.0, -2.0, -2.0, -2.0, -2.0}, {-2.0, -2.0, -2.0, -2.0, -2.0}},
-  {"neighbours", {1.0 + DBL_EPSILON, 1.0, 1.0 - DBL_EPSILON, 1.0 + 2.0 * DBL_EPSILON, 0.5}, {0.5, 1.0 - DBL_EPSILON, 1.0, 1.0 + DBL_EPSILON, 1.0 + 2.0 * DBL_EPSILON}},
+  {"neighbors", {1.0 + DBL_EPSILON, 1.0, 1.0 - DBL_EPSILON, 1.0 + 2.0 * DBL_EPSILON, 0.5}, {0.5, 1.0 - DBL_EPSILON, 1.0, 1.0 + DBL_EPSILON, 1.0 + 2.0 * DBL_EPSILON}},
   {"the ends of the range", {DBL_MAX, -DBL_TRUE_MIN, DBL_TRUE_MIN, -DBL_MAX, 0.0}, {-DBL_MAX, -DBL_TRUE_MIN, 0.0, DBL_TRUE_MIN, DBL_MAX}},
 };
 

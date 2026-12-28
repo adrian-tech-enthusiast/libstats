@@ -10,6 +10,7 @@
 #include <math.h>
 #include <stddef.h>
 #include <allocator.h>
+#include <allocator_size.h>
 #include <num.h>
 #include "../include/stats.h"
 
@@ -175,9 +176,10 @@ static int adjust_family(const struct holm_family *family, double *adjusted_out)
   }
 
   // Each result needs the whole family, so no part of it may be written over. A NULL shares
-  // nothing with another array.
-  size_t size = family->count * sizeof(double);
-  size_t choice_size = family->count * sizeof(int);
+  // nothing with another array. A size that doesn't fit is SIZE_MAX, and two blocks that large
+  // always overlap.
+  size_t size = allocator_size_multiply(family->count, sizeof(double));
+  size_t choice_size = allocator_size_multiply(family->count, sizeof(int));
   if (allocator_blocks_overlap(family->p_values, size, adjusted_out, size) || allocator_blocks_overlap(family->is_chosen, choice_size, adjusted_out, size)) {
     return 1;
   }

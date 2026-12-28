@@ -22,7 +22,7 @@
  *
  * @return double
  *   The largest distance of a tie; infinite when it doesn't fit in a double. 0 for an
- *   infinite value, which has no neighbours.
+ *   infinite value, which has no neighbors.
  */
 static double tie_distance(double observed, double tie_tolerance) {
   if (!isfinite(observed)) {
