@@ -5,6 +5,7 @@
 
 #include <math.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <test.h>
@@ -256,6 +257,22 @@ static int check_overlap(void) {
   return failures;
 }
 
+/**
+ * Check a number of tests whose p-values have more bytes than fit in a size_t. Such a number
+ * comes from a call that failed.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_too_many_tests(void) {
+  const double p_values[] = {0.25, 0.25};
+  const int is_chosen[] = {1, 1};
+  double adjusted[] = {UNTOUCHED, UNTOUCHED};
+  int status = stats_holm_adjust_chosen(p_values, is_chosen, SIZE_MAX / 8 + 2, adjusted);
+  int is_untouched = adjusted[0] == UNTOUCHED && adjusted[1] == UNTOUCHED;
+  return unit_test_report("stats_holm_adjust_chosen()", status == 1 && is_untouched != 0, "more tests than a size_t has bytes for are refused");
+}
+
 /** {@inheritdoc} */
 int run_holm_chosen_unit_tests(void) {
   int failures = check_cases();
@@ -266,5 +283,6 @@ int run_holm_chosen_unit_tests(void) {
   failures += check_refused_p_value("a chosen p-value that is infinite is refused", INFINITY);
   failures += check_missing_arrays();
   failures += check_overlap();
+  failures += check_too_many_tests();
   return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

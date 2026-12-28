@@ -144,8 +144,8 @@ double stats_chi_square(const double *observed, const double *expected, size_t c
  *
  * @return int
  *   0 on success, also for a count of 0, where nothing is written. 1 when a p-value is
- *   outside 0 to 1 or a NaN, when a pointer is NULL, or when the two arrays overlap;
- *   nothing is written then.
+ *   outside 0 to 1 or a NaN, when a pointer is NULL, when the two arrays overlap, or when
+ *   their bytes don't fit in a size_t; nothing is written then.
  *
  * @see https://www.jstor.org/stable/4615733
  *   Holm, S. (1979). A simple sequentially rejective multiple test procedure.
@@ -173,8 +173,9 @@ int stats_holm_adjust(const double *p_values, size_t count, double *adjusted_out
  *
  * @return int
  *   0 on success, also when no test is chosen, where nothing is written. 1 when the p-value of
- *   a chosen test is outside 0 to 1 or a NaN, when a pointer is NULL, or when adjusted_out
- *   overlaps an input; nothing is written then.
+ *   a chosen test is outside 0 to 1 or a NaN, when a pointer is NULL, when adjusted_out
+ *   overlaps an input, or when the bytes of an array don't fit in a size_t; nothing is written
+ *   then.
  */
 int stats_holm_adjust_chosen(const double *p_values, const int *is_chosen, size_t count, double *adjusted_out);
 
