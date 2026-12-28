@@ -18,6 +18,12 @@
 #define LARGEST_SUM (DBL_MAX / 2)
 
 /**
+ * The pools are an array of size_t with one entry for each bin. A compiler with a larger size_t
+ * stops here with the message.
+ */
+_Static_assert(sizeof(size_t) <= sizeof(double), "libstats needs a size_t that isn't larger than a double: stats_pool_bins() checks only the size of the expected counts");
+
+/**
  * The pool that takes the bins, one after the other.
  */
 struct open_pool {
@@ -158,8 +164,9 @@ static int arrays_are_apart(const double *expected, size_t bin_count, const size
   size_t expected_size = allocator_size_multiply(bin_count, sizeof(*expected));
   size_t pools_size = allocator_size_multiply(bin_count, sizeof(*pools));
 
-  // SIZE_MAX says that a size doesn't fit. No array is that large.
-  if (expected_size == SIZE_MAX || pools_size == SIZE_MAX) {
+  // SIZE_MAX says that a size doesn't fit. No array is that large. A size_t isn't larger than a
+  // double, so the pools fit whenever the expected counts do.
+  if (expected_size == SIZE_MAX) {
     return 0;
   }
   return !allocator_blocks_overlap(expected, expected_size, pools, pools_size);

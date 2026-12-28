@@ -183,8 +183,9 @@ static int arrays_are_apart(const struct holm_family *family, const double *adju
   size_t size = allocator_size_multiply(family->count, sizeof(*adjusted));
   size_t choice_size = allocator_size_multiply(family->count, sizeof(*family->is_chosen));
 
-  // SIZE_MAX says that a size doesn't fit. No array is that large.
-  if (size == SIZE_MAX || choice_size == SIZE_MAX) {
+  // SIZE_MAX says that a size doesn't fit. No array is that large. An int is smaller than a
+  // double, so the choice fits whenever the p-values do.
+  if (size == SIZE_MAX) {
     return 0;
   }
 
