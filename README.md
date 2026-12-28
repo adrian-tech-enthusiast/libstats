@@ -339,10 +339,10 @@ the observed counts together the same way, and give both arrays to `stats_chi_sq
 const double observed[] = {3.0, 1.0, 4.0, 8.0, 4.0};
 double expected[] = {1.0, 4.0, 6.0, 7.0, 2.0};
 size_t pools[5];
-size_t pool_count = stats_pool_bins(expected, 5, 5.0, pools);  // 3 pools, which expect 5, 6 and 9.
+size_t pool_count = stats_pool_bins(expected, 5, 5.0, pools); // 3 pools, which expect 5, 6 and 9.
 double pooled[5] = {0.0};
 for (size_t bin = 0; bin < 5; bin++) {
-  pooled[pools[bin]] += observed[bin];  // 4, 4 and 12.
+  pooled[pools[bin]] += observed[bin]; // 4, 4 and 12.
 }
 double statistic = stats_chi_square(pooled, expected, pool_count);
 ```

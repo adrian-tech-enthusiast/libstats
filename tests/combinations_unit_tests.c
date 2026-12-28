@@ -25,6 +25,7 @@
  * One C(n, k) that is known.
  */
 struct combination_case {
+
   /**
    * The number of items, n.
    *

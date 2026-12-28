@@ -57,7 +57,7 @@ enum stats_step {
   /**
    * The array holds no combination, and stays as it is.
    */
-  STATS_STEP_REFUSED
+  STATS_STEP_REFUSED,
 };
 
 /**

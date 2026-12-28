@@ -51,6 +51,7 @@ static size_t fill_pools(double *expected, size_t bin_count, double least_expect
  */
 static void join_last_pool(double *expected, size_t last_pool, size_t *pools, size_t bin_count) {
   expected[last_pool - 1] += expected[last_pool];
+
   // The bins of the last pool are the last ones, and pool 0 ends the loop.
   for (size_t bin = bin_count - 1; pools[bin] == last_pool; bin--) {
     pools[bin] = last_pool - 1;

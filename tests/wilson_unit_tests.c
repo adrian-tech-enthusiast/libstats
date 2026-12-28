@@ -36,6 +36,7 @@
  * The two ends of an interval.
  */
 struct interval {
+
   /**
    * The lower end.
    *
@@ -55,6 +56,7 @@ struct interval {
  * Some counts and their interval.
  */
 struct wilson_case {
+
   /**
    * What the case is, for the line of the check.
    *

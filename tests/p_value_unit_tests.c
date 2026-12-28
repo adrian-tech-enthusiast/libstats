@@ -29,6 +29,7 @@
  * One observed value with its simulated ones.
  */
 struct p_value_answer {
+
   /**
    * What the case is, for the pass or fail line.
    *

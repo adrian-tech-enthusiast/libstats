@@ -15,7 +15,7 @@
 # Environment:
 #   C_LIBRARY_CI_PATH  a local copy of c-library-ci to use instead
 
-COMMIT='142e7559a0571f36e4559adb97acab10aed2110b';   # c-library-ci v1.24.0; the two workflows name the same one.
+COMMIT='e277eab5bd44aba3c6b640e40fbfd1130479f048';   # c-library-ci v1.26.0; the two workflows name the same one.
 REPOSITORY='https://github.com/adrian-tech-enthusiast/c-library-ci.git';
 FETCH_PAUSES=(5 20 60);   # The seconds before each further try: GitHub can refuse many jobs that start together.
 

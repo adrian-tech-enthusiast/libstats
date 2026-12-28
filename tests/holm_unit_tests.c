@@ -36,6 +36,7 @@
  * The p-values of some tests, and what the procedure makes of them.
  */
 struct holm_case {
+
   /**
    * What the case is, for the line of the check.
    *
