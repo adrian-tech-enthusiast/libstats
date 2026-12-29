@@ -74,6 +74,9 @@ uses libstats doesn't need it:
 
 The library allocates nothing.
 
+Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest), and
+`.github/build.sh` fetches it.
+
 ## Installation
 
 The newest version is on the
@@ -479,19 +482,9 @@ thousandths, so that its rank is a whole number. It finds the smallest and the l
 Between them, it halves the range again and again and counts the values up to its middle, until one
 number is left. So nothing is sorted or allocated, and the values stay as they are.
 
-## From version 1 to version 2
+## Upgrading
 
-| Version 1 | Version 2 |
-|---|---|
-| `stats_holm_adjust(p_values, adjusted_out, count)` | `stats_holm_adjust(p_values, count, adjusted_out)`; the compiler reports each old call |
-| `stats_holm_adjust()` with one array for the input and the output gave wrong numbers | It returns 1: use two arrays |
-| `stats_wilson_interval()` with one variable for both ends lost the lower end | It returns 1: use two variables |
-| `stats_monte_carlo_p_value()` with `NULL` and a count of 0 gave `NAN` | It gives 1 |
-| `stats_monte_carlo_p_value()` counted every value as a tie when the product of the tolerance and the observed value didn't fit in a `double` | It gives `NAN` |
-| `stats_monte_carlo_p_value()` counted a simulated `NaN` as a value below the observed one, which made the p-value smaller | It gives `NAN`: a simulation without a result is no evidence |
-| `stats_percentile()` took a `size_t`, and C cut 97.5 to 97 | It takes a `double` with at most three decimals; a whole number needs no change |
-
-All other calls give the same results, bit for bit.
+[UPGRADING.md](UPGRADING.md) says what a program has to change for each new major version.
 
 ## Contributing
 
