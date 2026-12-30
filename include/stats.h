@@ -1,7 +1,7 @@
 /**
  * @file stats.h
  * @brief Statistics: combinations, the chi-square statistic and its bins, Holm's procedure,
- * Wilson's interval, percentiles, and p-values from simulations.
+ * Wilson's interval, percentiles, the number of events that come, and p-values from simulations.
  *
  * What holds for all functions:
  *
@@ -284,6 +284,45 @@ int stats_wilson_interval(size_t successes, size_t trials, double *low_out, doub
  *   American Statistician, 50 (4), 361-365. This is their definition 1.
  */
 int stats_percentile(const double *values, size_t count, double percent, double *percentile_out);
+
+/**
+ * Give the chance of each number of events, when each event has a probability of its own: the
+ * Poisson binomial distribution. The events are independent of each other.
+ *
+ * The events are added one after the other. Afterwards, n events came when n of the others came
+ * and the new one didn't, or when n - 1 of the others came and the new one did:
+ *
+ *   chance(n) = chance(n) * (1 - p) + chance(n - 1) * p
+ *
+ * The chances are only multiplied and added, and none is negative. So nothing cancels out, and
+ * also a small chance is right in nearly all of its digits: to about 2 * count * DBL_EPSILON
+ * of itself. Only below about 1e-300 a chance loses digits, and at the end it is 0. With events
+ * of one probability, the chances are those of the binomial distribution.
+ *
+ * The time grows with count times the number of chances.
+ *
+ * @param const double *probabilities
+ *   The probability of each event, from 0 to 1, in any order.
+ * @param size_t count
+ *   The number of events. With 0, it is certain that none comes.
+ * @param size_t largest_event_count
+ *   The largest number of events whose chance you need. With count, or more, all chances
+ *   together are 1, but for the rounding. With fewer, the missing part is the chance that more
+ *   events come.
+ * @param double *chances_out
+ *   Receives largest_event_count + 1 chances: that no event comes, that exactly one comes, and
+ *   so on. More than count events have the chance 0. It must not overlap the probabilities.
+ *
+ * @return int
+ *   0 on success. 1 for a probability that is below 0, above 1 or a NaN, when an array is NULL,
+ *   when the two arrays overlap, or when the bytes of one don't fit in a size_t; nothing is
+ *   written then.
+ *
+ * @see https://doi.org/10.1109/TR.1984.5221843
+ *   Barlow, R. E. and Heidtmann, K. D. (1984). Computing k-out-of-n system reliability. IEEE
+ *   Transactions on Reliability, R-33 (4), 322-323.
+ */
+int stats_poisson_binomial(const double *probabilities, size_t count, size_t largest_event_count, double *chances_out);
 
 /**
  * Give the p-value of an observed value against simulated ones.

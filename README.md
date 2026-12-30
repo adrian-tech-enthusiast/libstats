@@ -5,8 +5,9 @@
 | ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/adrian-tech-enthusiast/libstats/actions/workflows/unit-tests.yml) |
 
 A C library for statistics: combinations, the chi-square statistic, the Holm adjustment for several
-tests, the Wilson interval, percentiles, and p-values from simulations. The statistics follow
-published papers, such as [Holm's of 1979](https://www.jstor.org/stable/4615733) and
+tests, the Wilson interval, percentiles, how many of several events come, and p-values from
+simulations. The statistics follow published papers, such as
+[Holm's of 1979](https://www.jstor.org/stable/4615733) and
 [Wilson's of 1927](https://doi.org/10.1080/01621459.1927.10502953).
 
 ## Features
@@ -27,6 +28,9 @@ published papers, such as [Holm's of 1979](https://www.jstor.org/stable/4615733)
   there for every count.
 - **Percentiles at the right rank:** `stats_percentile()` counts the rank in whole numbers, so no
   rounding moves it, and the result is always one of the values.
+- **How many events come:** `stats_poisson_binomial()` gives the chance that none, one, two or more
+  events come, when each one has a probability of its own. Nothing is subtracted, so also a small
+  chance is right in nearly all of its digits.
 - **P-values that are never 0:** `stats_monte_carlo_p_value()` counts the simulations at or above
   the observed value, and that value as one of the results. It sees a tie also when the last bits
   differ. A simulation without a result (a `NaN`) gives no p-value. `stats_monte_carlo_p_values()`
@@ -42,6 +46,7 @@ published papers, such as [Holm's of 1979](https://www.jstor.org/stable/4615733)
 | Sture Holm, [A simple sequentially rejective multiple test procedure](https://www.jstor.org/stable/4615733) (Scandinavian Journal of Statistics, 1979) | the procedure, as one adjusted p-value for each test | `stats_holm_adjust()`, `stats_holm_adjust_chosen()` |
 | Edwin B. Wilson, [Probable inference, the law of succession, and statistical inference](https://doi.org/10.1080/01621459.1927.10502953) (Journal of the American Statistical Association, 1927) | the interval of a proportion | `stats_wilson_interval()` |
 | Rob J. Hyndman and Yanan Fan, [Sample quantiles in statistical packages](https://doi.org/10.1080/00031305.1996.10473566) (The American Statistician, 1996), definition 1 | the percentile by the nearest rank | `stats_percentile()` |
+| R. E. Barlow and K. D. Heidtmann, [Computing k-out-of-n system reliability](https://doi.org/10.1109/TR.1984.5221843) (IEEE Transactions on Reliability, 1984) | the chances of each number of events, one event after the other | `stats_poisson_binomial()` |
 | Belinda Phipson and Gordon K. Smyth, [Permutation p-values should never be zero](https://doi.org/10.2202/1544-6115.1585) (Statistical Applications in Genetics and Molecular Biology, 2010; also on [arXiv](https://arxiv.org/abs/1603.05766)), section 4 | the p-value (b + 1) / (m + 1) | `stats_monte_carlo_p_value()`, `stats_monte_carlo_p_values()` |
 | Anthony C. Davison and David V. Hinkley, [Bootstrap methods and their application](https://doi.org/10.1017/CBO9780511802843) (Cambridge University Press, 1997), chapter 4 | the same p-value | `stats_monte_carlo_p_value()`, `stats_monte_carlo_p_values()` |
 
@@ -63,7 +68,7 @@ You need a C11 compiler, such as `gcc` or `clang`. This library comes first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.2.3](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.2.3) or later | tells whether the results for several tests would be written over what they are made from |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.2.3](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.2.3) or later | tells whether results would be written over what they are made from |
 
 The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program that
 uses libstats doesn't need it:
@@ -267,6 +272,36 @@ It prints:
 adjusted = 0.02 and 0.03
 ```
 
+### Example 6: how many of three machines fail
+
+Three machines fail within a year with the probabilities 10%, 20% and 50%, each one on its own:
+
+```c
+#include <stdio.h>
+#include <stats.h>
+
+int main(void) {
+  const double probabilities[] = {0.1, 0.2, 0.5};
+  double chances[4];
+  if (stats_poisson_binomial(probabilities, 3, 3, chances) != 0) {
+    return 1;
+  }
+  for (size_t n = 0; n <= 3; n++) {
+    printf("%zu fail: %.2f\n", n, chances[n]);
+  }
+  return 0;
+}
+```
+
+It prints:
+
+```text
+0 fail: 0.36
+1 fail: 0.49
+2 fail: 0.14
+3 fail: 0.01
+```
+
 ### Compiling
 
 Save an example as `my_program.c`, and link it with the library:
@@ -419,6 +454,27 @@ The percentile is from 0.001 to 100, with at most three decimals, so 2.5 and 97.
 95% interval. 0 values, any other percentile, a value that isn't finite and a NULL pointer are
 refused.
 
+### `stats_poisson_binomial()`
+
+```c
+int stats_poisson_binomial(const double *probabilities, size_t count, size_t largest_event_count, double *chances_out);
+```
+
+Writes the chances that 0, 1, 2, ..., `largest_event_count` of the events come, and returns 0. Each
+of the `count` events has a probability of its own, and they are independent of each other. This is
+the Poisson binomial distribution; with events of one probability, it is the binomial one.
+
+`chances_out` needs `largest_event_count + 1` places. With `count` or more as the largest number,
+all chances together are 1, but for the rounding, and more than `count` events have the chance 0.
+With a smaller number, the missing part is the chance that more events come.
+
+The events are added one after the other, and nothing is subtracted from a chance. So each one is
+right to about 2 · `count` · `DBL_EPSILON` of itself; only below about 1e-300 it loses digits.
+
+`count == 0` gives the chance 1 for no event, whatever the array. A probability outside [0, 1] or
+NaN, a NULL array with events, a NULL output, an output that overlaps the input, and arrays whose
+bytes don't fit in a `size_t` are refused.
+
 ### `stats_monte_carlo_p_value()`
 
 ```c
@@ -467,6 +523,7 @@ Each file in `src/` has one subject, and no file calls another one:
 | `holm.c` | adjusts the p-values of several tests, of all or of the chosen ones |
 | `wilson.c` | gives the interval of a proportion |
 | `percentile.c` | finds a percentile without sorting |
+| `poisson_binomial.c` | gives the chances of how many events come |
 | `p_value.c` | compares a result with simulated ones, for one test or for several |
 
 What they share comes from other libraries.

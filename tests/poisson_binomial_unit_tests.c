@@ -1,0 +1,268 @@
+/**
+ * @file poisson_binomial_unit_tests.c
+ * @brief The unit tests of stats_poisson_binomial().
+ */
+
+#include <math.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <test.h>
+#include "../include/stats.h"
+#include "poisson_binomial_unit_tests.h"
+
+/**
+ * The largest number of events in a case that is worked out by hand.
+ */
+#define MOST_EVENTS 3
+
+/**
+ * The places for the chances in such a case. The last one is written in no case.
+ */
+#define PLACE_COUNT 6
+
+/**
+ * The events that have one probability together, and those whose chances are added up.
+ */
+#define EQUAL_COUNT 43
+#define UNEQUAL_COUNT 300
+
+/**
+ * How far a chance may be from the expected one, as a part of it. Each event rounds a few
+ * times, and each time by at most about 1.1e-16 of the chance.
+ */
+#define PART 1e-13
+
+/**
+ * What an output holds before a call that must not write it.
+ */
+#define UNTOUCHED (-77.0)
+
+/**
+ * Some events, and the chances of how many of them come.
+ */
+struct event_case {
+
+  /**
+   * What the case is, for the line of the check.
+   *
+   * @var const char *name.
+   */
+  const char *name;
+
+  /**
+   * The number of events.
+   *
+   * @var size_t count.
+   */
+  size_t count;
+
+  /**
+   * The probability of each event.
+   *
+   * @var double probabilities[MOST_EVENTS].
+   */
+  double probabilities[MOST_EVENTS];
+
+  /**
+   * The largest number of events that is asked for.
+   *
+   * @var size_t largest_event_count.
+   */
+  size_t largest_event_count;
+
+  /**
+   * The chance of each number of events, and the places behind the last one, which stay as they
+   * are.
+   *
+   * @var double chances[PLACE_COUNT].
+   */
+  double chances[PLACE_COUNT];
+};
+
+/**
+ * The cases. The chances are worked out by hand, and all of them are exact in a double.
+ *
+ * With the probabilities 1/2, 1/4 and 1/8, no event comes with 1/2 * 3/4 * 7/8 = 21/64. One
+ * comes with 21/64 + 7/64 + 3/64 = 31/64, two with 7/64 + 3/64 + 1/64 = 11/64, and all three
+ * with 1/64.
+ */
+static const struct event_case event_cases[] = {
+  {"three events", 3, {0.5, 0.25, 0.125}, 3, {0.328125, 0.484375, 0.171875, 0.015625, UNTOUCHED, UNTOUCHED}},
+  {"three events, of which up to one counts", 3, {0.5, 0.25, 0.125}, 1, {0.328125, 0.484375, UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED}},
+  {"three events, of which none may come", 3, {0.5, 0.25, 0.125}, 0, {0.328125, UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED}},
+  {"three events, and a place for a fourth", 3, {0.5, 0.25, 0.125}, 4, {0.328125, 0.484375, 0.171875, 0.015625, 0.0, UNTOUCHED}},
+  {"one event", 1, {0.25}, 1, {0.75, 0.25, UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED}},
+  {"one that never comes, one that always does, and one more", 3, {0.0, 1.0, 0.5}, 3, {0.0, 0.5, 0.5, 0.0, UNTOUCHED, UNTOUCHED}},
+};
+
+/**
+ * Compare the chances of each case with those worked out by hand.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_known_answers(void) {
+  int failures = 0;
+  for (size_t i = 0; i < sizeof(event_cases) / sizeof(event_cases[0]); i++) {
+    const struct event_case *known = &event_cases[i];
+    double chances[PLACE_COUNT] = {UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED};
+    int status = stats_poisson_binomial(known->probabilities, known->count, known->largest_event_count, chances);
+    failures += unit_test_report(known->name, status == 0, "the call succeeds");
+    failures += unit_test_array(known->name, chances, known->chances, PLACE_COUNT, 0.0);
+  }
+  return failures;
+}
+
+/**
+ * Check that without an event, it is certain that none comes. The array may be NULL then.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_no_events(void) {
+  static const double expected[] = {1.0, 0.0, 0.0};
+  double chances[] = {UNTOUCHED, UNTOUCHED, UNTOUCHED};
+  int status = stats_poisson_binomial(NULL, 0, 2, chances);
+  int failures = unit_test_report("stats_poisson_binomial()", status == 0, "no events are accepted, also without the array");
+  return failures + unit_test_array("the chances without an event", chances, expected, 3, 0.0);
+}
+
+/**
+ * Compare events of one probability with the binomial distribution, whose formula is
+ * C(n, k) * p^k * (1 - p)^(n - k).
+ *
+ * @param double probability
+ *   The probability of each event.
+ * @param const char *name
+ *   What the case is, for the line of the check.
+ *
+ * @return int
+ *   0 when each chance is the binomial one, but for the rounding; otherwise 1.
+ */
+static int check_equal_events(double probability, const char *name) {
+  double probabilities[EQUAL_COUNT];
+  double chances[EQUAL_COUNT + 1];
+  for (size_t i = 0; i < EQUAL_COUNT; i++) {
+    probabilities[i] = probability;
+  }
+  int status = stats_poisson_binomial(probabilities, EQUAL_COUNT, EQUAL_COUNT, chances);
+  if (status != 0) {
+    return unit_test_report(name, 0, "the call succeeds");
+  }
+  int wrong_count = 0;
+  for (size_t k = 0; k <= EQUAL_COUNT; k++) {
+    size_t ways = stats_combinations(EQUAL_COUNT, k);
+    double all_come = pow(probability, (double)k);
+    double no_other = pow(1.0 - probability, (double)(EQUAL_COUNT - k));
+    double expected = (double)ways * all_come * no_other;
+    if (!unit_test_is_close(chances[k], expected, expected * PART)) {
+      wrong_count++;
+    }
+  }
+  return unit_test_report(name, wrong_count == 0, "they have the binomial chances");
+}
+
+/**
+ * Check that the chances of all numbers of events are 1 together, for many events with
+ * different probabilities.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_sum(void) {
+  double probabilities[UNEQUAL_COUNT];
+  double chances[UNEQUAL_COUNT + 1] = {0.0};
+  for (size_t i = 0; i < UNEQUAL_COUNT; i++) {
+    probabilities[i] = ((double)i + 0.5) / UNEQUAL_COUNT;
+  }
+  int status = stats_poisson_binomial(probabilities, UNEQUAL_COUNT, UNEQUAL_COUNT, chances);
+  double sum = 0.0;
+  for (size_t n = 0; n <= UNEQUAL_COUNT; n++) {
+    sum += chances[n];
+  }
+  int is_one = unit_test_is_close(sum, 1.0, PART);
+  return unit_test_report("many events", status == 0 && is_one != 0, "all chances together are 1");
+}
+
+/**
+ * Check that a call is refused, and that it writes nothing.
+ *
+ * @param const char *name
+ *   What the test is, for the line of the check.
+ * @param const double *probabilities
+ *   The probabilities.
+ * @param size_t count
+ *   Their number.
+ * @param size_t largest_event_count
+ *   The largest number of events.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_refused(const char *name, const double *probabilities, size_t count, size_t largest_event_count) {
+  double chances[] = {UNTOUCHED, UNTOUCHED};
+  int status = stats_poisson_binomial(probabilities, count, largest_event_count, chances);
+  int is_untouched = chances[0] == UNTOUCHED && chances[1] == UNTOUCHED;
+  return unit_test_report("stats_poisson_binomial()", status == 1 && is_untouched != 0, name);
+}
+
+/**
+ * Check every refusal but that of an overlap. A number whose bytes don't fit in a size_t comes
+ * from a call that failed.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_refusals(void) {
+  static const double below[] = {0.5, -0.125};
+  static const double above[] = {0.5, 1.125};
+  static const double no_number[] = {0.5, NAN};
+  static const double right[] = {0.5, 0.5};
+  int failures = check_refused("a probability below 0 is refused", below, 2, 1);
+  failures += check_refused("a probability above 1 is refused", above, 2, 1);
+  failures += check_refused("a probability of NaN is refused", no_number, 2, 1);
+  failures += check_refused("events without the array are refused", NULL, 2, 1);
+  failures += check_refused("more events than a size_t has bytes for are refused", right, (SIZE_MAX / 8) + 2, 1);
+  failures += check_refused("more chances than a size_t has bytes for are refused", NULL, 0, (SIZE_MAX / 8) + 1);
+  failures += check_refused("the largest size_t as the largest number of events is refused", right, 2, SIZE_MAX);
+  int without_output = stats_poisson_binomial(right, 2, 1, NULL);
+  failures += unit_test_report("stats_poisson_binomial()", without_output == 1, "no place for the chances is refused");
+  return failures;
+}
+
+/**
+ * Check that the chances must not overlap the probabilities. Chances right in front of them or
+ * right behind them are fine.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_overlap(void) {
+  // Room for two chances, then two probabilities, then room for two chances.
+  static const double before[] = {UNTOUCHED, UNTOUCHED, 0.5, 0.25, UNTOUCHED, UNTOUCHED};
+  static const double after[] = {0.375, 0.5, 0.5, 0.25, 0.375, 0.5};
+  double values[] = {UNTOUCHED, UNTOUCHED, 0.5, 0.25, UNTOUCHED, UNTOUCHED};
+  int over_first = stats_poisson_binomial(&values[2], 2, 1, &values[1]);
+  int over_last = stats_poisson_binomial(&values[2], 2, 1, &values[3]);
+  int is_untouched = unit_test_are_same_numbers(values, before, 6);
+  int in_front = stats_poisson_binomial(&values[2], 2, 1, &values[0]);
+  int behind = stats_poisson_binomial(&values[2], 2, 1, &values[4]);
+  int failures = unit_test_report("stats_poisson_binomial()", over_first == 1, "chances over the first probability are refused");
+  failures += unit_test_report("stats_poisson_binomial()", over_last == 1, "chances over the last probability are refused");
+  failures += unit_test_report("stats_poisson_binomial()", is_untouched != 0, "a refused overlap writes nothing");
+  failures += unit_test_report("stats_poisson_binomial()", in_front == 0 && behind == 0, "chances right in front and right behind are accepted");
+  return failures + unit_test_array("the chances around the probabilities", values, after, 6, 0.0);
+}
+
+/** {@inheritdoc} */
+int run_poisson_binomial_unit_tests(void) {
+  int failures = check_known_answers();
+  failures += check_no_events();
+  failures += check_equal_events(5.0 / 43.0, "43 events with a probability of 5 / 43");
+  failures += check_equal_events(1e-6, "43 events that nearly never come");
+  failures += check_sum();
+  failures += check_refusals();
+  failures += check_overlap();
+  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+}
