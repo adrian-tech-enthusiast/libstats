@@ -13,6 +13,7 @@
 #include "p_value_unit_tests.h"
 #include "p_values_unit_tests.h"
 #include "percentile_unit_tests.h"
+#include "poisson_binomial_unit_tests.h"
 #include "pool_bins_unit_tests.h"
 #include "silence_unit_tests.h"
 #include "wilson_unit_tests.h"
@@ -33,6 +34,7 @@ int main(void) {
     {"stats_holm_adjust_chosen()", run_holm_chosen_unit_tests},
     {"stats_wilson_interval()", run_wilson_unit_tests},
     {"stats_percentile()", run_percentile_unit_tests},
+    {"stats_poisson_binomial()", run_poisson_binomial_unit_tests},
     {"stats_monte_carlo_p_value()", run_p_value_unit_tests},
     {"stats_monte_carlo_p_values()", run_p_values_unit_tests},
     {"what the functions print", run_silence_unit_tests},
