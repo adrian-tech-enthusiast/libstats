@@ -387,16 +387,23 @@ const double observed[] = {3.0, 1.0, 4.0, 8.0, 4.0};
 double expected[] = {1.0, 4.0, 6.0, 7.0, 2.0};
 size_t pools[5];
 size_t pool_count = stats_pool_bins(expected, 5, 5.0, pools); // 3 pools, which expect 5, 6 and 9.
-double pooled[5] = {0.0};
-for (size_t bin = 0; bin < 5; bin++) {
-  pooled[pools[bin]] += observed[bin]; // 4, 4 and 12.
+double statistic = NAN;
+
+// Without a pool, nothing was written to pools, and there is no statistic.
+if (pool_count > 0) {
+  double pooled[5] = {0.0};
+  for (size_t bin = 0; bin < 5; bin++) {
+    pooled[pools[bin]] += observed[bin]; // 4, 4 and 12.
+  }
+  statistic = stats_chi_square(pooled, expected, pool_count);
 }
-double statistic = stats_chi_square(pooled, expected, pool_count);
 ```
 
 When all bins together expect fewer than `least_expected`, there is one pool. No bin, a NULL array,
 an expected count or a least one that is negative or not finite, counts whose sum is above
-`DBL_MAX / 2`, and two arrays that overlap give 0, and nothing is written.
+`DBL_MAX / 2`, and two arrays that overlap give 0, and nothing is written. So look
+at the 0 before you read `pools`. `stats_chi_square()` gives 0 for no pool, which looks like a
+perfect fit.
 
 ### `stats_holm_adjust()`
 
