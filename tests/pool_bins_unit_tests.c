@@ -23,6 +23,7 @@
 
 #include <float.h>
 #include <math.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -225,19 +226,20 @@ static int check_largest_sum(void) {
  * @param size_t start
  *   The place of the block where the pools begin.
  *
- * @return int
- *   1 when pools that share a byte with the counts are refused and change nothing, and any
- *   others are written; otherwise 0.
+ * @return bool
+ *   true when pools that share a byte with the counts are refused and change nothing, and any
+ *   others are written; otherwise false.
  */
-static int is_place_of_pools_right(size_t start) {
+static bool is_place_of_pools_right(size_t start) {
   static const double counts[SHARED_COUNT] = {6.0, 7.0, 8.0};
   double block[BLOCK_COUNT + 1] = {0.0};
   memcpy(&block[COUNTS_START], counts, sizeof(counts));
   void *place = &block[start];
   size_t pool_count = stats_pool_bins(&block[COUNTS_START], SHARED_COUNT, 5.0, place);
-  int is_apart = start + SHARED_COUNT <= COUNTS_START || start >= COUNTS_START + SHARED_COUNT;
-  size_t expected_count = (is_apart != 0) ? SHARED_COUNT : 0;
-  return pool_count == expected_count && unit_test_are_same_numbers(&block[COUNTS_START], counts, SHARED_COUNT);
+  bool is_apart = (start + SHARED_COUNT <= COUNTS_START || start >= COUNTS_START + SHARED_COUNT);
+  size_t expected_count = is_apart ? SHARED_COUNT : 0;
+  bool are_same = unit_test_are_same_numbers(&block[COUNTS_START], counts, SHARED_COUNT);
+  return pool_count == expected_count && are_same;
 }
 
 /**
@@ -268,8 +270,8 @@ static int check_too_many_bins(void) {
   double expected[] = {6.0, 6.0};
   size_t pools[] = {9, 9};
   size_t pool_count = stats_pool_bins(expected, SIZE_MAX / 8 + 2, 5.0, pools);
-  int is_untouched = expected[0] == 6.0 && pools[0] == 9;
-  return unit_test_report("stats_pool_bins()", pool_count == 0 && is_untouched != 0, "more bins than a size_t has bytes for are refused");
+  bool is_untouched = (expected[0] == 6.0 && pools[0] == 9);
+  return unit_test_report("stats_pool_bins()", pool_count == 0 && is_untouched, "more bins than a size_t has bytes for are refused");
 }
 
 /**

@@ -21,20 +21,22 @@
  * What holds for all functions:
  *
  * - They only calculate. They allocate no memory, keep nothing and print nothing.
- * - With a count of 0, there is nothing to read, and the array may be NULL. Each
- *   function says what it gives then.
- * - With a count above 0, a NULL array is a mistake of the caller. The function
- *   refuses it with the status 1, or gives NAN when it has no status.
- *   stats_next_combination() and stats_pool_bins() have answers of their own for it.
+ * - A function that has a status says with it how the call ended: stats_status_codes.h has every
+ *   answer. One that gives a number says in its text which number stands for a refusal.
+ * - When a call is refused, nothing is written.
+ * - A place for a result must not share a part with the arrays that are read, unless its text says
+ *   so.
  *
- * Each statistic follows a paper, which stands with it. stats_combinations(),
- * stats_next_combination() and stats_pool_bins() follow none.
+ * Each statistic follows a paper, which stands with it. The combinations and the pools of bins
+ * follow none.
  */
 
 #ifndef STATS_H
 #define STATS_H
 
+#include <stdbool.h>
 #include <stddef.h>
+#include "stats_status_codes.h"
 
 /**
  * Give the number of ways to choose some of the items: the binomial coefficient
@@ -112,9 +114,9 @@ enum stats_step stats_next_combination(size_t *combination, size_t chosen_count,
  * Formula: the sum of (O - E)^2 / E over the bins, with O the observed count of a bin
  * and E its expected one.
  *
- * - A bin with E = 0 adds 0 when O is 0 too. Otherwise the statistic is INFINITY, the
+ * - A bin with E = 0 adds 0 when O is 0 too. Otherwise the statistic is infinite, the
  *   limit of the formula.
- * - The statistic is INFINITY too when it doesn't fit in a double, or when the square
+ * - The statistic is infinite too when it doesn't fit in a double, or when the square
  *   of a difference O - E doesn't: that is from differences of about 1.3e154 on.
  * - At the other end, the square of a difference below about 1.5e-154 loses digits, and
  *   one below about 1.5e-162 adds 0. No count that somebody made is so small.
@@ -127,8 +129,8 @@ enum stats_step stats_next_combination(size_t *combination, size_t chosen_count,
  *   The number of bins.
  *
  * @return double
- *   The statistic, from 0 up; 0 for a count of 0. NAN for a NULL array, and when any
- *   count is negative or not finite, also beside a bin that gives INFINITY.
+ *   The statistic, from 0 up; 0 for a count of 0. NaN for a NULL array, and when any
+ *   count is negative or not finite, also beside a bin with an infinite term.
  *
  * @see https://doi.org/10.1080/14786440009463897
  *   Pearson, K. (1900). On the criterion that a given system of deviations from the
@@ -192,22 +194,20 @@ size_t stats_pool_bins(double *expected, size_t bin_count, double least_expected
  *
  * @param const double *p_values
  *   The p-values, one for each test; each from 0 to 1.
- * @param size_t count
- *   The number of tests, m.
  * @param double *adjusted_out
- *   Receives the adjusted p-values, in the order of the input. It must not overlap the
- *   input, because each result needs all p-values.
+ *   Receives the adjusted p-values, in the order of the input.
+ * @param size_t count
+ *   The number of tests, m. With 0, nothing is read or written, and the arrays may be NULL.
  *
- * @return int
- *   0 on success, also for a count of 0, where nothing is written. 1 when a p-value is
- *   outside 0 to 1 or a NaN, when a pointer is NULL, when the two arrays overlap, or when
- *   their bytes don't fit in a size_t; nothing is written then.
+ * @return enum stats_status
+ *   STATS_OK, or why nothing is written. STATS_NO_PROBABILITY for a p-value outside 0 to 1, or NaN.
+ *   STATS_BAD_ARGUMENT for a NULL array, and when the two arrays share a part.
  *
  * @see https://www.jstor.org/stable/4615733
  *   Holm, S. (1979). A simple sequentially rejective multiple test procedure.
  *   Scandinavian Journal of Statistics, 6 (2), 65-70.
  */
-int stats_holm_adjust(const double *p_values, size_t count, double *adjusted_out);
+enum stats_status stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count);
 
 /**
  * Adjust the p-values of some of the tests with Holm's procedure, as if there were no other
@@ -219,21 +219,19 @@ int stats_holm_adjust(const double *p_values, size_t count, double *adjusted_out
  *
  * @param const double *p_values
  *   The p-values, one for each test; those of the chosen tests from 0 to 1.
- * @param const int *is_chosen
- *   For each test, 0 when it is left out, and any other number when it is chosen.
+ * @param const bool *is_chosen
+ *   For each test, whether it is chosen.
+ * @param double *adjusted_out
+ *   Receives the adjusted p-value of each chosen test, at the place of the test.
  * @param size_t count
  *   The number of all tests, the chosen ones and the others.
- * @param double *adjusted_out
- *   Receives the adjusted p-value of each chosen test, at the place of the test. It must not
- *   overlap one of the inputs.
  *
- * @return int
- *   0 on success, also when no test is chosen, where nothing is written. 1 when the p-value of
- *   a chosen test is outside 0 to 1 or a NaN, when a pointer is NULL, when adjusted_out
- *   overlaps an input, or when the bytes of an array don't fit in a size_t; nothing is written
- *   then.
+ * @return enum stats_status
+ *   STATS_OK, also when no test is chosen, or why nothing is written. STATS_NO_PROBABILITY for the
+ *   p-value of a chosen test outside 0 to 1, or NaN. STATS_BAD_ARGUMENT for a NULL array, and when
+ *   a place for a result shares a part with another array.
  */
-int stats_holm_adjust_chosen(const double *p_values, const int *is_chosen, size_t count, double *adjusted_out);
+enum stats_status stats_holm_adjust_chosen(const double *p_values, const bool *is_chosen, double *adjusted_out, size_t count);
 
 /**
  * Give Wilson's score interval of a proportion, at 95% confidence.
@@ -257,15 +255,15 @@ int stats_holm_adjust_chosen(const double *p_values, const int *is_chosen, size_
  * @param double *high_out
  *   Receives the upper end.
  *
- * @return int
- *   0 on success. 1 without a trial, with more successes than trials, when a pointer is
- *   NULL, or when both ends have the same place; nothing is written then.
+ * @return enum stats_status
+ *   STATS_OK, or STATS_BAD_ARGUMENT, and nothing is written: without a trial, with more successes
+ *   than trials, for a NULL pointer, and when both ends have the same place.
  *
  * @see https://doi.org/10.1080/01621459.1927.10502953
  *   Wilson, E. B. (1927). Probable inference, the law of succession, and statistical
  *   inference. Journal of the American Statistical Association, 22 (158), 209-212.
  */
-int stats_wilson_interval(size_t successes, size_t trials, double *low_out, double *high_out);
+enum stats_status stats_wilson_interval(size_t successes, size_t trials, double *low_out, double *high_out);
 
 /**
  * Find a percentile of the values, by the nearest rank.
@@ -278,27 +276,27 @@ int stats_wilson_interval(size_t successes, size_t trials, double *low_out, doub
  * The function doesn't sort: it goes through the values at most 65 times, whatever
  * their number is. The array stays as it is.
  *
+ * @param double percent
+ *   The percentile, from 0.001 to 100, with at most three decimals, such as 97.5; 100 gives the
+ *   largest value. A calculated one may have more of them by rounding: 100 * 0.07 is
+ *   7.000000000000001. Round it first.
  * @param const double *values
  *   The values, in any order; each finite.
  * @param size_t count
  *   The number of values, at least 1.
- * @param double percent
- *   The percentile, from 0.001 to 100, with at most three decimals, such as 97.5; 100
- *   gives the largest value. A calculated one may have more of them by rounding:
- *   100 * 0.07 is 7.000000000000001. Round it first.
  * @param double *percentile_out
  *   Receives the value. It may be a place in the array, because it is written last.
  *
- * @return int
- *   0 on success. 1 without a value, for a percentile outside 0.001 to 100 or with more
- *   than three decimals, for a value that isn't finite, or when a pointer is NULL;
- *   nothing is written then.
+ * @return enum stats_status
+ *   STATS_OK, or why there is no percentile. STATS_BAD_ARGUMENT for a NULL pointer, without a
+ *   value, and for a percentile outside 0.001 to 100 or with more than three decimals.
+ *   STATS_NOT_FINITE for a value that is NaN or infinite.
  *
  * @see https://doi.org/10.1080/00031305.1996.10473566
  *   Hyndman, R. J. and Fan, Y. (1996). Sample quantiles in statistical packages. The
  *   American Statistician, 50 (4), 361-365. This is their definition 1.
  */
-int stats_percentile(const double *values, size_t count, double percent, double *percentile_out);
+enum stats_status stats_percentile(double percent, const double *values, size_t count, double *percentile_out);
 
 /**
  * Give the chance of each number of events, when each event has a probability of its own: the
@@ -328,16 +326,15 @@ int stats_percentile(const double *values, size_t count, double percent, double 
  *   Receives largest_event_count + 1 chances: that no event comes, that exactly one comes, and
  *   so on. More than count events have the chance 0. It must not overlap the probabilities.
  *
- * @return int
- *   0 on success. 1 for a probability that is below 0, above 1 or a NaN, when an array is NULL,
- *   when the two arrays overlap, or when the bytes of one don't fit in a size_t; nothing is
- *   written then.
+ * @return enum stats_status
+ *   STATS_OK, or why nothing is written. STATS_NO_PROBABILITY for a probability outside 0 to 1, or
+ *   NaN. STATS_BAD_ARGUMENT for a NULL array, and when the two arrays share a part.
  *
  * @see https://doi.org/10.1109/TR.1984.5221843
  *   Barlow, R. E. and Heidtmann, K. D. (1984). Computing k-out-of-n system reliability. IEEE
  *   Transactions on Reliability, R-33 (4), 322-323.
  */
-int stats_poisson_binomial(const double *probabilities, size_t count, size_t largest_event_count, double *chances_out);
+enum stats_status stats_poisson_binomial(const double *probabilities, size_t count, size_t largest_event_count, double *chances_out);
 
 /**
  * Give the p-value of an observed value against simulated ones.
@@ -362,9 +359,9 @@ int stats_poisson_binomial(const double *probabilities, size_t count, size_t lar
  *   The tolerance for a tie, such as 1e-9; not negative, and 0 for exact ties only.
  *
  * @return double
- *   The p-value, above 0 and at most 1; 1 for a count of 0. NAN for an observed or a
+ *   The p-value, above 0 and at most 1; 1 for a count of 0. NaN for an observed or a
  *   simulated NaN, a NULL array, or a tolerance that is negative or not finite. For a
- *   finite observed value, NAN also when tie_tolerance * max(1, |observed|) doesn't fit
+ *   finite observed value, NaN also when tie_tolerance * max(1, |observed|) doesn't fit
  *   in a double.
  *
  * @see https://doi.org/10.2202/1544-6115.1585
@@ -411,8 +408,8 @@ struct stats_simulations {
  * Give the p-value of each of several tests against its simulated values.
  *
  * Each one is that of stats_monte_carlo_p_value(). So a test has no p-value when its observed
- * value or a simulated one is a NaN, or when the tolerance times its observed value doesn't fit
- * in a double: it gets NAN, and the other tests get theirs.
+ * value or a simulated one is NaN, or when the tolerance times its observed value doesn't fit
+ * in a double: it gets NaN, and the other tests get theirs.
  *
  * @param const double *observed
  *   The observed values, one for each test.
@@ -421,15 +418,13 @@ struct stats_simulations {
  * @param double tie_tolerance
  *   The tolerance for a tie, as for stats_monte_carlo_p_value(), the same for all tests.
  * @param double *p_values_out
- *   Receives the p-values, one for each test. It must not overlap the observed or the
- *   simulated values.
+ *   Receives the p-values, one for each test.
  *
- * @return int
- *   0 on success, also when a test gets NAN, and for 0 tests, where nothing is written. 1 for
- *   a tolerance that is negative or not finite, when a pointer is NULL, when p_values_out
- *   overlaps an input, or when the bytes of an array don't fit in a size_t; nothing is written
- *   then.
+ * @return enum stats_status
+ *   STATS_OK, also when a test gets NaN, and for 0 tests. Otherwise STATS_BAD_ARGUMENT, and nothing
+ *   is written: for a NULL pointer, for a tolerance that is negative, NaN or infinite, and when the
+ *   p-values share a part with another array.
  */
-int stats_monte_carlo_p_values(const double *observed, const struct stats_simulations *simulations, double tie_tolerance, double *p_values_out);
+enum stats_status stats_monte_carlo_p_values(const double *observed, const struct stats_simulations *simulations, double tie_tolerance, double *p_values_out);
 
 #endif // STATS_H

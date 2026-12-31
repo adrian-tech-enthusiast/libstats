@@ -20,9 +20,9 @@
  */
 
 #include <math.h>
+#include <stdbool.h>
 #include <stddef.h>
-#include <stdint.h>
-#include <allocator.h>
+#include <allocator_overlap.h>
 #include <allocator_size.h>
 #include <num.h>
 #include "../include/stats.h"
@@ -58,10 +58,10 @@ static double tie_distance(double observed, double tie_tolerance) {
  * @param double largest_distance
  *   How far below the observed value a tie can be.
  *
- * @return int
- *   1 when it is, otherwise 0.
+ * @return bool
+ *   true when it is; otherwise false.
  */
-static int is_above_or_tied(double simulated, double observed, double largest_distance) {
+static bool is_above_or_tied(double simulated, double observed, double largest_distance) {
   // The difference of two close numbers is exact, so it is compared, and not a limit
   // that would be rounded.
   double distance = observed - simulated;
@@ -96,20 +96,20 @@ static size_t count_at_or_above(const double *simulated, size_t count, double ob
 /** {@inheritdoc} */
 double stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance) {
   if (simulated == NULL && count > 0) {
-    return NAN;
+    return (double)NAN;
   }
 
   // A simulation without a result is no evidence, and to count it as below the observed
   // value would make the p-value smaller.
-  if (isnan(observed) || num_holds_nan(simulated, count)) {
-    return NAN;
+  if (isnan(observed) || num_has_nan(simulated, count)) {
+    return (double)NAN;
   }
   if (!num_is_finite_non_negative(tie_tolerance)) {
-    return NAN;
+    return (double)NAN;
   }
   double largest_distance = tie_distance(observed, tie_tolerance);
   if (!isfinite(largest_distance)) {
-    return NAN;
+    return (double)NAN;
   }
   size_t at_or_above = count_at_or_above(simulated, count, observed, largest_distance);
 
@@ -121,7 +121,8 @@ double stats_monte_carlo_p_value(double observed, const double *simulated, size_
 }
 
 /**
- * Tell whether every array that has something to read or to write is there.
+ * Tell whether every array that has something to read or to write is there, and whether the
+ * p-values can be written without a change of the others.
  *
  * @param const double *observed
  *   The observed values.
@@ -130,41 +131,26 @@ double stats_monte_carlo_p_value(double observed, const double *simulated, size_
  * @param const double *p_values
  *   The place for the p-values.
  *
- * @return int
- *   1 when all of them are, otherwise 0.
+ * @return bool
+ *   true when both are so; otherwise false.
  */
-static int arrays_are_there(const double *observed, const struct stats_simulations *simulations, const double *p_values) {
-  int has_simulated = simulations->values != NULL || simulations->simulation_count == 0;
-  return observed != NULL && p_values != NULL && has_simulated != 0;
-}
-
-/**
- * Tell whether the p-values can be written without a change of the observed and the simulated
- * values.
- *
- * @param const double *observed
- *   The observed values.
- * @param const struct stats_simulations *simulations
- *   The simulated values.
- * @param const double *p_values
- *   The place for the p-values.
- *
- * @return int
- *   1 when they can. 0 when the place overlaps one of the inputs, or when the bytes of an
- *   array don't fit in a size_t.
- */
-static int arrays_are_apart(const double *observed, const struct stats_simulations *simulations, const double *p_values) {
-  size_t test_size = allocator_size_multiply(simulations->test_count, sizeof(double));
-  size_t simulated_size = allocator_size_multiply(test_size, simulations->simulation_count);
-
-  // SIZE_MAX says that a size doesn't fit. No array is that large.
-  if (test_size == SIZE_MAX || simulated_size == SIZE_MAX) {
-    return 0;
+static bool are_arrays_right(const double *observed, const struct stats_simulations *simulations, const double *p_values) {
+  if (observed == NULL || p_values == NULL) {
+    return false;
   }
-  if (allocator_blocks_overlap(observed, test_size, p_values, test_size)) {
-    return 0;
+  if (simulations->values == NULL && simulations->simulation_count > 0) {
+    return false;
   }
-  return !allocator_blocks_overlap(simulations->values, simulated_size, p_values, test_size);
+
+  // A number that doesn't fit becomes SIZE_MAX, and such a block shares a byte with every other
+  // one.
+  size_t simulated_count = allocator_size_multiply(simulations->test_count, simulations->simulation_count);
+  const struct allocator_block blocks[] = {
+    allocator_read_doubles(observed, simulations->test_count),
+    allocator_read_doubles(simulations->values, simulated_count),
+    allocator_written_doubles(p_values, simulations->test_count),
+  };
+  return allocator_are_apart(blocks, sizeof(blocks) / sizeof(blocks[0]));
 }
 
 /**
@@ -186,19 +172,19 @@ static const double* simulated_values_of(const struct stats_simulations *simulat
 }
 
 /** {@inheritdoc} */
-int stats_monte_carlo_p_values(const double *observed, const struct stats_simulations *simulations, double tie_tolerance, double *p_values_out) {
+enum stats_status stats_monte_carlo_p_values(const double *observed, const struct stats_simulations *simulations, double tie_tolerance, double *p_values_out) {
   if (simulations == NULL || !num_is_finite_non_negative(tie_tolerance)) {
-    return 1;
+    return STATS_BAD_ARGUMENT;
   }
   if (simulations->test_count == 0) {
-    return 0;
+    return STATS_OK;
   }
-  if (!arrays_are_there(observed, simulations, p_values_out) || !arrays_are_apart(observed, simulations, p_values_out)) {
-    return 1;
+  if (!are_arrays_right(observed, simulations, p_values_out)) {
+    return STATS_BAD_ARGUMENT;
   }
   for (size_t i = 0; i < simulations->test_count; i++) {
     const double *simulated = simulated_values_of(simulations, i);
     p_values_out[i] = stats_monte_carlo_p_value(observed[i], simulated, simulations->simulation_count, tie_tolerance);
   }
-  return 0;
+  return STATS_OK;
 }

@@ -31,6 +31,7 @@
 #include "poisson_binomial_unit_tests.h"
 #include "pool_bins_unit_tests.h"
 #include "silence_unit_tests.h"
+#include "status_unit_tests.h"
 #include "wilson_unit_tests.h"
 
 /**
@@ -52,6 +53,7 @@ int main(void) {
     {"stats_poisson_binomial()", run_poisson_binomial_unit_tests},
     {"stats_monte_carlo_p_value()", run_p_value_unit_tests},
     {"stats_monte_carlo_p_values()", run_p_values_unit_tests},
+    {"the sentences for the statuses", run_status_unit_tests},
     {"what the functions print", run_silence_unit_tests},
   };
   return unit_test_run_groups(groups, sizeof(groups) / sizeof(groups[0]), NULL, NULL);

@@ -22,20 +22,13 @@
  * by counting those at or above it.
  */
 
-#include <limits.h>
 #include <math.h>
+#include <stdbool.h>
 #include <stddef.h>
-#include <stdint.h>
-#include <allocator.h>
+#include <allocator_overlap.h>
 #include <allocator_size.h>
 #include <num.h>
 #include "../include/stats.h"
-
-/**
- * The choice of the tests is an array of int. A compiler with another int stops here with
- * the message.
- */
-_Static_assert(INT_MAX == 2147483647, "libstats needs an int of 32 bits: it is tested with no other");
 
 /**
  * The tests that are adjusted together, among all tests of the caller.
@@ -50,11 +43,11 @@ struct holm_family {
   const double *p_values;
 
   /**
-   * For each test, whether it belongs to the family; 0 is no. NULL when all of them do.
+   * For each test, whether it belongs to the family. NULL when all of them do.
    *
-   * @var const int *is_chosen.
+   * @var const bool *is_chosen.
    */
-  const int *is_chosen;
+  const bool *is_chosen;
 
   /**
    * The number of all tests.
@@ -72,11 +65,11 @@ struct holm_family {
  * @param size_t test
  *   The place of the test.
  *
- * @return int
- *   1 when it does, otherwise 0.
+ * @return bool
+ *   true when it does; otherwise false.
  */
-static int is_in_family(const struct holm_family *family, size_t test) {
-  return family->is_chosen == NULL || family->is_chosen[test] != 0;
+static bool is_in_family(const struct holm_family *family, size_t test) {
+  return family->is_chosen == NULL || family->is_chosen[test];
 }
 
 /**
@@ -85,16 +78,16 @@ static int is_in_family(const struct holm_family *family, size_t test) {
  * @param const struct holm_family *family
  *   The family.
  *
- * @return int
- *   1 when all of them are, otherwise 0.
+ * @return bool
+ *   true when all of them are; otherwise false.
  */
-static int holds_probabilities(const struct holm_family *family) {
+static bool has_only_probabilities(const struct holm_family *family) {
   for (size_t i = 0; i < family->count; i++) {
     if (is_in_family(family, i) && !num_is_probability(family->p_values[i])) {
-      return 0;
+      return false;
     }
   }
-  return 1;
+  return true;
 }
 
 /**
@@ -190,65 +183,58 @@ static void adjust_holm_terms(const struct holm_family *family, double *terms) {
  * @param const double *adjusted
  *   The place for the results.
  *
- * @return int
- *   1 when they can. 0 when the place overlaps one of the inputs, or when the bytes of an
- *   array don't fit in a size_t.
+ * @return bool
+ *   true when they can; otherwise false.
  */
-static int arrays_are_apart(const struct holm_family *family, const double *adjusted) {
-  size_t size = allocator_size_multiply(family->count, sizeof(*adjusted));
-  size_t choice_size = allocator_size_multiply(family->count, sizeof(*family->is_chosen));
-
-  // SIZE_MAX says that a size doesn't fit. No array is that large. An int is smaller than a
-  // double, so the choice fits whenever the p-values do.
-  if (size == SIZE_MAX) {
-    return 0;
-  }
-
-  // Without a choice there is no such array, and NULL shares nothing.
-  if (allocator_blocks_overlap(family->is_chosen, choice_size, adjusted, size)) {
-    return 0;
-  }
-  return !allocator_blocks_overlap(family->p_values, size, adjusted, size);
+static bool are_arrays_apart(const struct holm_family *family, const double *adjusted) {
+  const struct allocator_block blocks[] = {
+    allocator_read_doubles(family->p_values, family->count),
+    {.start = family->is_chosen, .size = allocator_size_multiply(family->count, sizeof(bool)), .is_written = false},
+    allocator_written_doubles(adjusted, family->count),
+  };
+  return allocator_are_apart(blocks, sizeof(blocks) / sizeof(blocks[0]));
 }
 
 /**
- * Adjust the p-values of a family, or refuse them.
+ * Adjust the p-values of a family.
  *
  * @param const struct holm_family *family
- *   The family. Without a test, its arrays may be NULL.
+ *   The family.
  * @param double *adjusted_out
  *   Receives the adjusted p-values, each at the place of its test.
  *
- * @return int
- *   The status of stats_holm_adjust() and stats_holm_adjust_chosen().
+ * @return enum stats_status
+ *   STATS_OK, or why nothing is written.
  */
-static int adjust_family(const struct holm_family *family, double *adjusted_out) {
+static enum stats_status adjust_family(const struct holm_family *family, double *adjusted_out) {
   if (family->count == 0) {
-    return 0;
+    return STATS_OK;
   }
   if (family->p_values == NULL || adjusted_out == NULL) {
-    return 1;
+    return STATS_BAD_ARGUMENT;
   }
-
-  if (!arrays_are_apart(family, adjusted_out) || !holds_probabilities(family)) {
-    return 1;
+  if (!are_arrays_apart(family, adjusted_out)) {
+    return STATS_BAD_ARGUMENT;
+  }
+  if (!has_only_probabilities(family)) {
+    return STATS_NO_PROBABILITY;
   }
   write_holm_terms(family, adjusted_out);
   adjust_holm_terms(family, adjusted_out);
-  return 0;
+  return STATS_OK;
 }
 
 /** {@inheritdoc} */
-int stats_holm_adjust(const double *p_values, size_t count, double *adjusted_out) {
+enum stats_status stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count) {
   struct holm_family every_test = {.p_values = p_values, .is_chosen = NULL, .count = count};
   return adjust_family(&every_test, adjusted_out);
 }
 
 /** {@inheritdoc} */
-int stats_holm_adjust_chosen(const double *p_values, const int *is_chosen, size_t count, double *adjusted_out) {
+enum stats_status stats_holm_adjust_chosen(const double *p_values, const bool *is_chosen, double *adjusted_out, size_t count) {
   // Inside this file, no choice means all tests. For the caller, it is a mistake.
   if (is_chosen == NULL && count > 0) {
-    return 1;
+    return STATS_BAD_ARGUMENT;
   }
   struct holm_family chosen_tests = {.p_values = p_values, .is_chosen = is_chosen, .count = count};
   return adjust_family(&chosen_tests, adjusted_out);

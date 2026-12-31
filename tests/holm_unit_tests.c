@@ -19,6 +19,7 @@
  */
 
 #include <math.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -117,8 +118,8 @@ static const struct holm_case holm_cases[] = {
  */
 static int check_adjustment(const char *name, const double *p_values, size_t count, const double *expected) {
   double adjusted[LARGEST_FAMILY] = {0.0};
-  int status = stats_holm_adjust(p_values, count, adjusted);
-  int failures = unit_test_report(name, status == 0, "it is accepted");
+  enum stats_status status = stats_holm_adjust(p_values, adjusted, count);
+  int failures = unit_test_report(name, status == STATS_OK, "it is accepted");
   failures += unit_test_array(name, adjusted, expected, count, 0.0);
   return failures;
 }
@@ -232,9 +233,9 @@ static int check_definition(size_t count) {
 static int check_refused_p_value(const char *name, double p_value) {
   const double p_values[] = {0.25, p_value};
   double adjusted[] = {UNTOUCHED, UNTOUCHED};
-  int status = stats_holm_adjust(p_values, 2, adjusted);
-  int is_untouched = adjusted[0] == UNTOUCHED && adjusted[1] == UNTOUCHED;
-  return unit_test_report("stats_holm_adjust()", status == 1 && is_untouched != 0, name);
+  enum stats_status status = stats_holm_adjust(p_values, adjusted, 2);
+  bool is_untouched = (adjusted[0] == UNTOUCHED && adjusted[1] == UNTOUCHED);
+  return unit_test_report("stats_holm_adjust()", status == STATS_NO_PROBABILITY && is_untouched, name);
 }
 
 /**
@@ -247,12 +248,12 @@ static int check_refused_p_value(const char *name, double p_value) {
 static int check_missing_arrays(void) {
   double p_value = 0.25;
   double adjusted = UNTOUCHED;
-  int without_input = stats_holm_adjust(NULL, 1, &adjusted);
-  int without_output = stats_holm_adjust(&p_value, 1, NULL);
-  int without_tests = stats_holm_adjust(NULL, 0, NULL);
-  int failures = unit_test_report("stats_holm_adjust()", without_input == 1, "no p-values are refused");
-  failures += unit_test_report("stats_holm_adjust()", without_output == 1, "no place for the result is refused");
-  failures += unit_test_report("stats_holm_adjust()", without_tests == 0, "no arrays and no tests are accepted");
+  enum stats_status without_input = stats_holm_adjust(NULL, &adjusted, 1);
+  enum stats_status without_output = stats_holm_adjust(&p_value, NULL, 1);
+  enum stats_status without_tests = stats_holm_adjust(NULL, NULL, 0);
+  int failures = unit_test_report("stats_holm_adjust()", without_input == STATS_BAD_ARGUMENT, "no p-values are refused");
+  failures += unit_test_report("stats_holm_adjust()", without_output == STATS_BAD_ARGUMENT, "no place for the result is refused");
+  failures += unit_test_report("stats_holm_adjust()", without_tests == STATS_OK, "no arrays and no tests are accepted");
   return failures;
 }
 
@@ -265,18 +266,18 @@ static int check_missing_arrays(void) {
  */
 static int check_overlap(void) {
   double values[] = {0.25, 0.25, 0.25, 0.25};
-  int same = stats_holm_adjust(values, 2, values);
-  int behind = stats_holm_adjust(values, 2, &values[1]);
-  int before = stats_holm_adjust(&values[1], 2, values);
-  int is_untouched = values[0] == 0.25 && values[1] == 0.25 && values[2] == 0.25;
-  int touching_after = stats_holm_adjust(values, 2, &values[2]);
-  int touching_before = stats_holm_adjust(&values[2], 2, values);
-  int failures = unit_test_report("stats_holm_adjust()", same == 1, "one array for the input and the output is refused");
-  failures += unit_test_report("stats_holm_adjust()", behind == 1, "an output that starts inside the input is refused");
-  failures += unit_test_report("stats_holm_adjust()", before == 1, "an input that starts inside the output is refused");
-  failures += unit_test_report("stats_holm_adjust()", is_untouched != 0, "a refused overlap writes nothing");
-  failures += unit_test_report("stats_holm_adjust()", touching_after == 0, "an output right after the input is accepted");
-  failures += unit_test_report("stats_holm_adjust()", touching_before == 0, "an output right before the input is accepted");
+  enum stats_status same = stats_holm_adjust(values, values, 2);
+  enum stats_status behind = stats_holm_adjust(values, &values[1], 2);
+  enum stats_status before = stats_holm_adjust(&values[1], values, 2);
+  bool is_untouched = (values[0] == 0.25 && values[1] == 0.25 && values[2] == 0.25);
+  enum stats_status touching_after = stats_holm_adjust(values, &values[2], 2);
+  enum stats_status touching_before = stats_holm_adjust(&values[2], values, 2);
+  int failures = unit_test_report("stats_holm_adjust()", same == STATS_BAD_ARGUMENT, "one array for the input and the output is refused");
+  failures += unit_test_report("stats_holm_adjust()", behind == STATS_BAD_ARGUMENT, "an output that starts inside the input is refused");
+  failures += unit_test_report("stats_holm_adjust()", before == STATS_BAD_ARGUMENT, "an input that starts inside the output is refused");
+  failures += unit_test_report("stats_holm_adjust()", is_untouched, "a refused overlap writes nothing");
+  failures += unit_test_report("stats_holm_adjust()", touching_after == STATS_OK, "an output right after the input is accepted");
+  failures += unit_test_report("stats_holm_adjust()", touching_before == STATS_OK, "an output right before the input is accepted");
   return failures;
 }
 
@@ -290,9 +291,9 @@ static int check_overlap(void) {
 static int check_too_many_tests(void) {
   const double p_values[] = {0.25, 0.25};
   double adjusted[] = {UNTOUCHED, UNTOUCHED};
-  int status = stats_holm_adjust(p_values, SIZE_MAX / 8 + 2, adjusted);
-  int is_untouched = adjusted[0] == UNTOUCHED && adjusted[1] == UNTOUCHED;
-  return unit_test_report("stats_holm_adjust()", status == 1 && is_untouched != 0, "more tests than a size_t has bytes for are refused");
+  enum stats_status status = stats_holm_adjust(p_values, adjusted, SIZE_MAX / 8 + 2);
+  bool is_untouched = (adjusted[0] == UNTOUCHED && adjusted[1] == UNTOUCHED);
+  return unit_test_report("stats_holm_adjust()", status == STATS_BAD_ARGUMENT && is_untouched, "more tests than a size_t has bytes for are refused");
 }
 
 /** {@inheritdoc} */

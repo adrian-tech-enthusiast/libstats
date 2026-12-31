@@ -18,6 +18,7 @@
  * @brief The unit tests of stats_next_combination().
  */
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -140,8 +141,8 @@ static int check_order(size_t smallest, size_t largest) {
   for (size_t first = smallest; first <= largest; first++) {
     for (size_t second = first + 1; second <= largest; second++) {
       for (size_t third = second + 1; third <= largest; third++) {
-        int is_same = combination[0] == first && combination[1] == second && combination[2] == third;
-        mismatches += (step == STATS_STEP_TAKEN && is_same != 0) ? 0 : 1;
+        bool is_same = (combination[0] == first && combination[1] == second && combination[2] == third);
+        mismatches += (step == STATS_STEP_TAKEN && is_same) ? 0 : 1;
         step = stats_next_combination(combination, 3, largest);
       }
     }
@@ -212,8 +213,8 @@ static int check_steps(void) {
     size_t combination[3];
     memcpy(combination, known->before, sizeof(combination));
     enum stats_step step = stats_next_combination(combination, 3, known->largest);
-    int is_expected = (memcmp(combination, known->after, sizeof(combination)) == 0);
-    failures += unit_test_report("stats_next_combination()", step == known->step && is_expected != 0, known->name);
+    bool is_expected = (memcmp(combination, known->after, sizeof(combination)) == 0);
+    failures += unit_test_report("stats_next_combination()", step == known->step && is_expected, known->name);
   }
   return failures;
 }
