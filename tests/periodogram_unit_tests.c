@@ -159,6 +159,31 @@ static int check_formula(void) {
 #define REGULAR_COUNT 1392
 
 /**
+ * Find the largest power of a rhythm: that of its frequency, or of a multiple of it.
+ *
+ * @param const struct stats_periodogram *periodogram
+ *   The periodogram.
+ * @param const size_t *places
+ *   The places of the events.
+ * @param size_t event_count
+ *   The number of events, which is the frequency of the rhythm too.
+ * @param size_t last_frequency
+ *   The largest frequency of the sequence.
+ *
+ * @return double
+ *   The largest power.
+ */
+static double find_largest_power(const struct stats_periodogram *periodogram, const size_t *places, size_t event_count, size_t last_frequency) {
+  double largest = 0.0;
+  for (size_t frequency = event_count; frequency <= last_frequency; frequency += event_count) {
+    double power = UNTOUCHED;
+    enum stats_status status = stats_periodogram_find_power(periodogram, frequency, places, event_count, &power);
+    largest = (status == STATS_OK) ? fmax(largest, power) : largest;
+  }
+  return largest;
+}
+
+/**
  * Look for the cycle of events that stand in the same distance from each other.
  *
  * @param size_t rhythm
@@ -170,7 +195,7 @@ static int check_formula(void) {
  *
  * @return bool
  *   true when the sequence has as many cycles as events, and the power is the square of their
- *   number, divided by the length.
+ *   number, divided by the length. To the last bit, it is the largest one of all multiples.
  */
 static bool has_cycle_per_event(size_t rhythm, size_t event_count, size_t first_place) {
   size_t places[MOST_EVENTS];
@@ -181,9 +206,10 @@ static bool has_cycle_per_event(size_t rhythm, size_t event_count, size_t first_
   enum stats_status status = stats_periodogram_create(rhythm * event_count, &periodogram);
   struct stats_cycle cycle = {.frequency = 0, .power = UNTOUCHED};
   enum stats_status cycle_status = stats_periodogram_find_strongest(periodogram, places, event_count, &cycle);
+  double largest = find_largest_power(periodogram, places, event_count, rhythm * event_count / 2);
   stats_periodogram_destroy(&periodogram);
   double expected = (double)event_count / (double)rhythm;
-  bool is_close = unit_test_is_close(cycle.power, expected, 1e-11);
+  bool is_close = cycle.power == largest && unit_test_is_close(cycle.power, expected, 1e-11);
   bool is_found = (status == STATS_OK && cycle_status == STATS_OK);
   return is_found && cycle.frequency == event_count && is_close;
 }
