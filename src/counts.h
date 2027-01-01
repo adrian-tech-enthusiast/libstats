@@ -16,8 +16,7 @@
 /**
  * @file counts.h
  * @brief What the chi-square statistic and the pools of bins both need: they look at the counts,
- * and
- *   calculate the term of one bin.
+ *   and calculate the term of one bin.
  *
  * These functions belong to the library alone: the caller has checked the pointers.
  */
