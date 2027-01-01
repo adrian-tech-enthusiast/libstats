@@ -21,42 +21,7 @@
 #include <math.h>
 #include <stddef.h>
 #include "../include/stats.h"
-
-/**
- * Look at a count: it has to be finite and not negative.
- *
- * @param double count
- *   The count.
- *
- * @return enum stats_status
- *   STATS_OK, STATS_NOT_FINITE or STATS_BAD_ARGUMENT.
- */
-static enum stats_status check_count(double count) {
-  if (!isfinite(count)) {
-    return STATS_NOT_FINITE;
-  }
-  return (count >= 0.0) ? STATS_OK : STATS_BAD_ARGUMENT;
-}
-
-/**
- * Give the term of one bin in Pearson's sum: (O - E)^2 / E.
- *
- * @param double observed_count
- *   The bin's observed count, O.
- * @param double expected_count
- *   The bin's expected count, E.
- *
- * @return double
- *   The term. For E = 0, it is the formula's limit: 0 when O is 0 too, otherwise infinite.
- */
-static double chi_square_term(double observed_count, double expected_count) {
-  if (expected_count == 0.0) {
-    return (observed_count > 0.0) ? (double)INFINITY : 0.0;
-  }
-  double deviation = observed_count - expected_count;
-  double squared_deviation = deviation * deviation;
-  return squared_deviation / expected_count;
-}
+#include "counts.h"
 
 /**
  * Look at both counts of a bin.
@@ -67,11 +32,11 @@ static double chi_square_term(double observed_count, double expected_count) {
  *   The expected one.
  *
  * @return enum stats_status
- *   STATS_OK, or what check_count() says about the first one that isn't right.
+ *   STATS_OK, or what stats_internal_check_count() says about the first one that isn't right.
  */
 static enum stats_status check_bin(double observed_count, double expected_count) {
-  enum stats_status status = check_count(observed_count);
-  return (status != STATS_OK) ? status : check_count(expected_count);
+  enum stats_status status = stats_internal_check_count(observed_count);
+  return (status != STATS_OK) ? status : stats_internal_check_count(expected_count);
 }
 
 /** {@inheritdoc} */
@@ -91,7 +56,7 @@ enum stats_status stats_chi_square(const double *observed, const double *expecte
     if (status != STATS_OK) {
       return status;
     }
-    statistic += chi_square_term(observed[i], expected[i]);
+    statistic += stats_internal_chi_square_term(observed[i], expected[i]);
   }
   *statistic_out = statistic;
   return STATS_OK;

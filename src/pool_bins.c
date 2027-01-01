@@ -15,22 +15,16 @@
 
 /**
  * @file pool_bins.c
- * @brief Put bins together that expect too few counts for a chi-square test.
+ * @brief Put bins together that expect too few counts, and other counts in the same way.
  */
 
-#include <float.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <allocator_overlap.h>
 #include <allocator_size.h>
 #include <num.h>
 #include "../include/stats.h"
-
-/**
- * The most that all bins together may expect. Each order of adding them rounds in another way,
- * and up to this half none of them leaves the numbers that a double has.
- */
-#define LARGEST_SUM (DBL_MAX / 2)
+#include "counts.h"
 
 /**
  * The pool that takes the bins, one after the other.
@@ -53,53 +47,23 @@ struct open_pool {
 };
 
 /**
- * Tell whether a pool expects the least count, also when its sum is a little below only because
- * it is rounded: 0.1, 0.2, 4.1 and 0.6 are 5 together, and 4.999999999999999 in a double.
- *
- * An addition is wrong by at most half of DBL_EPSILON times its result, and no result is larger
- * than the last one, the sum. The numbers that are added can be rounded as well, as 0.1 is. So
- * each addition gets twice that much: DBL_EPSILON times the sum.
- *
- * @param double sum
- *   What the pool expects.
- * @param size_t addition_count
- *   How many additions the sum took. With 0 it is the count of one bin, and nothing is added
- *   to it.
- * @param double least_expected
- *   The least count.
- *
- * @return bool
- *   true when it does; otherwise false.
- */
-static bool expects_enough(double sum, size_t addition_count, double least_expected) {
-  double largest_error = (double)addition_count * DBL_EPSILON * sum;
-
-  // The difference of two close numbers is exact, so it is compared, and not a limit
-  // that would be rounded.
-  double missing = least_expected - sum;
-  return missing <= largest_error;
-}
-
-/**
  * Fill one pool after the other, from the first bin to the last.
  *
- * @param double *expected
- *   The expected counts of the bins. The first places get those of the pools.
- * @param size_t bin_count
- *   The number of bins, at least 1.
  * @param double least_expected
  *   What a pool has to expect before the next one begins.
- * @param size_t *pools_out
- *   Receives the pool of each bin.
+ * @param double *expected
+ *   The expected counts of the bins. The first places get those of the pools.
+ * @param struct stats_pools *pools
+ *   At least one bin, with a place for the pool of each one.
  *
  * @return struct open_pool
  *   The last pool, which can still expect too little.
  */
-static struct open_pool fill_pools(double *expected, size_t bin_count, double least_expected, size_t *pools_out) {
+static struct open_pool fill_pools(double least_expected, double *expected, struct stats_pools *pools) {
   struct open_pool pool = {.place = 0, .addition_count = 0};
-  pools_out[0] = 0;
-  for (size_t bin = 1; bin < bin_count; bin++) {
-    if (expects_enough(expected[pool.place], pool.addition_count, least_expected)) {
+  pools->pool_of_bin[0] = 0;
+  for (size_t bin = 1; bin < pools->bin_count; bin++) {
+    if (stats_internal_expects_enough(least_expected, expected[pool.place], pool.addition_count)) {
       pool.place++;
       pool.addition_count = 0;
       expected[pool.place] = expected[bin];
@@ -107,7 +71,7 @@ static struct open_pool fill_pools(double *expected, size_t bin_count, double le
       pool.addition_count++;
       expected[pool.place] += expected[bin];
     }
-    pools_out[bin] = pool.place;
+    pools->pool_of_bin[bin] = pool.place;
   }
   return pool;
 }
@@ -119,75 +83,132 @@ static struct open_pool fill_pools(double *expected, size_t bin_count, double le
  *   The expected counts of the pools.
  * @param size_t last_pool
  *   The last pool, at least 1.
- * @param size_t *pools
- *   The pool of each bin.
- * @param size_t bin_count
- *   The number of bins.
+ * @param struct stats_pools *pools
+ *   The bins and their pools.
  */
-static void join_last_pool(double *expected, size_t last_pool, size_t *pools, size_t bin_count) {
+static void join_last_pool(double *expected, size_t last_pool, struct stats_pools *pools) {
   expected[last_pool - 1] += expected[last_pool];
 
   // The bins of the last pool are the last ones, and pool 0 ends the loop.
-  for (size_t bin = bin_count - 1; pools[bin] == last_pool; bin--) {
-    pools[bin] = last_pool - 1;
+  size_t *pool_of_bin = pools->pool_of_bin;
+  for (size_t bin = pools->bin_count - 1; pool_of_bin[bin] == last_pool; bin--) {
+    pool_of_bin[bin] = last_pool - 1;
   }
 }
 
 /**
- * Tell whether the counts are numbers that can be put together.
+ * Describe the pools of the bins, for allocator_are_apart().
  *
+ * @param const struct stats_pools *pools
+ *   The bins and their pools.
+ * @param bool is_written
+ *   Whether the function writes them.
+ *
+ * @return struct allocator_block
+ *   The array.
+ */
+static struct allocator_block block_of_pools(const struct stats_pools *pools, bool is_written) {
+  size_t size = allocator_size_multiply(pools->bin_count, sizeof(*pools->pool_of_bin));
+  return (struct allocator_block){.start = pools->pool_of_bin, .size = size, .is_written = is_written};
+}
+
+/**
+ * Tell whether bins can be put together.
+ *
+ * @param double least_expected
+ *   What a pool has to expect.
  * @param const double *expected
  *   The expected counts of the bins.
- * @param size_t bin_count
- *   The number of bins.
- * @param double least_expected
- *   The least count.
+ * @param const struct stats_pools *pools
+ *   The bins, with the place for the pool of each one.
  *
- * @return bool
- *   true when each of them is finite and not negative, and all bins together expect at most
- *   LARGEST_SUM; otherwise false.
+ * @return enum stats_status
+ *   STATS_OK, or why they can't.
  */
-static bool are_counts_right(const double *expected, size_t bin_count, double least_expected) {
-  if (!num_is_finite_non_negative(least_expected) || !num_are_finite_non_negative(expected, bin_count)) {
-    return false;
+static enum stats_status check_bins(double least_expected, const double *expected, const struct stats_pools *pools) {
+  if (expected == NULL || pools->pool_of_bin == NULL || pools->bin_count == 0) {
+    return STATS_BAD_ARGUMENT;
   }
-  double sum = num_sum(expected, bin_count);
-  return sum <= LARGEST_SUM;
+  const struct allocator_block blocks[] = {allocator_written_doubles(expected, pools->bin_count), block_of_pools(pools, true)};
+  if (!allocator_are_apart(blocks, sizeof(blocks) / sizeof(blocks[0]))) {
+    return STATS_BAD_ARGUMENT;
+  }
+  return stats_internal_check_bins(least_expected, expected, pools->bin_count);
+}
+
+/** {@inheritdoc} */
+enum stats_status stats_pool_bins(double least_expected, double *expected, struct stats_pools *pools) {
+  if (pools == NULL) {
+    return STATS_BAD_ARGUMENT;
+  }
+  pools->pool_count = 0;
+  enum stats_status status = check_bins(least_expected, expected, pools);
+  if (status != STATS_OK) {
+    return status;
+  }
+  struct open_pool last = fill_pools(least_expected, expected, pools);
+  pools->pool_count = last.place + 1;
+  if (last.place > 0 && !stats_internal_expects_enough(least_expected, expected[last.place], last.addition_count)) {
+    join_last_pool(expected, last.place, pools);
+    pools->pool_count = last.place;
+  }
+  return STATS_OK;
 }
 
 /**
- * Tell whether the pools can be written without a change of the expected counts.
+ * Tell whether each bin has a pool that is there.
  *
- * @param const double *expected
- *   The expected counts.
- * @param size_t bin_count
- *   The number of bins.
- * @param const size_t *pools
- *   The place for the pools.
+ * @param const struct stats_pools *pools
+ *   The bins and their pools.
+ *
+ * @return bool
+ *   true when each one has; otherwise false.
+ */
+static bool have_all_bins_a_pool(const struct stats_pools *pools) {
+  for (size_t bin = 0; bin < pools->bin_count; bin++) {
+    if (pools->pool_of_bin[bin] >= pools->pool_count) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Tell whether counts can be put together in the pools.
+ *
+ * @param const struct stats_pools *pools
+ *   The pools, or NULL.
+ * @param const double *counts
+ *   The counts of the bins.
+ * @param const double *pooled
+ *   The place for the sums.
  *
  * @return bool
  *   true when they can; otherwise false.
  */
-static bool are_arrays_apart(const double *expected, size_t bin_count, const size_t *pools) {
+static bool can_pool_counts(const struct stats_pools *pools, const double *counts, const double *pooled) {
+  if (pools == NULL || counts == NULL || pooled == NULL) {
+    return false;
+  }
+  if (pools->pool_of_bin == NULL || pools->pool_count == 0 || !have_all_bins_a_pool(pools)) {
+    return false;
+  }
   const struct allocator_block blocks[] = {
-    allocator_written_doubles(expected, bin_count),
-    {.start = pools, .size = allocator_size_multiply(bin_count, sizeof(*pools)), .is_written = true},
+    allocator_read_doubles(counts, pools->bin_count),
+    block_of_pools(pools, false),
+    allocator_written_doubles(pooled, pools->pool_count),
   };
   return allocator_are_apart(blocks, sizeof(blocks) / sizeof(blocks[0]));
 }
 
 /** {@inheritdoc} */
-size_t stats_pool_bins(double *expected, size_t bin_count, double least_expected, size_t *pools_out) {
-  if (bin_count == 0 || expected == NULL || pools_out == NULL) {
-    return 0;
+enum stats_status stats_pool_counts(const struct stats_pools *pools, const double *counts, double *pooled_out) {
+  if (!can_pool_counts(pools, counts, pooled_out)) {
+    return STATS_BAD_ARGUMENT;
   }
-  if (!are_arrays_apart(expected, bin_count, pools_out) || !are_counts_right(expected, bin_count, least_expected)) {
-    return 0;
+  num_clear(pooled_out, pools->pool_count);
+  for (size_t bin = 0; bin < pools->bin_count; bin++) {
+    pooled_out[pools->pool_of_bin[bin]] += counts[bin];
   }
-  struct open_pool last = fill_pools(expected, bin_count, least_expected, pools_out);
-  if (last.place == 0 || expects_enough(expected[last.place], last.addition_count, least_expected)) {
-    return last.place + 1;
-  }
-  join_last_pool(expected, last.place, pools_out, bin_count);
-  return last.place;
+  return STATS_OK;
 }
