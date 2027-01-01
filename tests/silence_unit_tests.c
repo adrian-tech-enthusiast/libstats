@@ -43,6 +43,7 @@ static bool are_all_refused(void) {
   size_t place = 0;
   struct stats_interval interval;
   struct stats_pools pools = {.pool_of_bin = &place, .bin_count = 1};
+  struct stats_summary summary;
   const enum stats_status statuses[] = {
     stats_holm_adjust(NULL, &number, &place, 1),
     stats_holm_adjust_chosen(NULL, NULL, &number, &place, 1),
@@ -58,6 +59,8 @@ static bool are_all_refused(void) {
     stats_chi_square_pooled(5.0, NULL, NULL, 1, &number, NULL),
     stats_order_from_largest(NULL, &place, 1),
     stats_order_from_smallest(NULL, &place, 1),
+    stats_summarize(NULL, 1, &summary),
+    stats_summarize_column(NULL, &summary),
   };
   enum stats_step step = stats_next_combination(NULL, 1, 1);
   bool are_refused = (step == STATS_STEP_REFUSED);

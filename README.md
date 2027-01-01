@@ -5,8 +5,8 @@
 | ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/adrian-tech-enthusiast/libstats/actions/workflows/unit-tests.yml) |
 
 A C library for statistics: combinations, the chi-square statistic, the Holm adjustment for several
-tests, the Wilson interval, percentiles, the order of values, how many of several events come, and
-p-values from simulations. The statistics follow published papers, such as
+tests, the Wilson interval, percentiles, the order of values, the mean and the spread, how many of
+several events come, and p-values from simulations. The statistics follow published papers, such as
 [Holm's of 1979](https://www.jstor.org/stable/4615733) and
 [Wilson's of 1927](https://doi.org/10.1080/01621459.1927.10502953).
 
@@ -31,6 +31,9 @@ p-values from simulations. The statistics follow published papers, such as
   there for every count.
 - **Percentiles at the right rank:** `stats_percentile()` counts the rank in whole numbers, so no
   rounding moves it, and the result is always one of the values.
+- **The mean and the spread:** `stats_summarize()` corrects what the rounding of the mean does to
+  the variance, and gives both variances under names that say which one it is.
+  `stats_summarize_column()` does it for a column of a table.
 - **How many events come:** `stats_poisson_binomial()` gives the chance that none, one, two or more
   events come, when each one has a probability of its own. Nothing is subtracted, so also a small
   chance is right in nearly all of its digits.
@@ -51,6 +54,7 @@ p-values from simulations. The statistics follow published papers, such as
 | Sture Holm, [A simple sequentially rejective multiple test procedure](https://www.jstor.org/stable/4615733) (Scandinavian Journal of Statistics, 1979) | the procedure, as one adjusted p-value for each test | `stats_holm_adjust()`, `stats_holm_adjust_chosen()` |
 | Edwin B. Wilson, [Probable inference, the law of succession, and statistical inference](https://doi.org/10.1080/01621459.1927.10502953) (Journal of the American Statistical Association, 1927) | the interval of a proportion | `stats_wilson_interval()` |
 | Rob J. Hyndman and Yanan Fan, [Sample quantiles in statistical packages](https://doi.org/10.1080/00031305.1996.10473566) (The American Statistician, 1996), definition 1 | the percentile by the nearest rank | `stats_percentile()` |
+| Tony F. Chan, Gene H. Golub and Randall J. LeVeque, [Algorithms for computing the sample variance: analysis and recommendations](https://doi.org/10.1080/00031305.1983.10483115) (The American Statistician, 1983) | the corrected two-pass algorithm for the variance | `stats_summarize()`, `stats_summarize_column()` |
 | R. E. Barlow and K. D. Heidtmann, [Computing k-out-of-n system reliability](https://doi.org/10.1109/TR.1984.5221843) (IEEE Transactions on Reliability, 1984) | the chances of each number of events, one event after the other | `stats_poisson_binomial()` |
 | Belinda Phipson and Gordon K. Smyth, [Permutation p-values should never be zero](https://doi.org/10.2202/1544-6115.1585) (Statistical Applications in Genetics and Molecular Biology, 2010; also on [arXiv](https://arxiv.org/abs/1603.05766)), section 4 | the p-value (b + 1) / (m + 1) | `stats_monte_carlo_p_value()`, `stats_monte_carlo_p_values()` |
 | Anthony C. Davison and David V. Hinkley, [Bootstrap methods and their application](https://doi.org/10.1017/CBO9780511802843) (Cambridge University Press, 1997), chapter 4 | the same p-value | `stats_monte_carlo_p_value()`, `stats_monte_carlo_p_values()` |
@@ -394,6 +398,34 @@ It prints:
 3. Eva with 20 points
 ```
 
+### Example 9: the mean and the spread of a sample
+
+Five parts were weighed out of a whole box, so the deviation is the one of a sample:
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <stats.h>
+
+int main(void) {
+  const double grams[] = {10.1, 9.8, 10.3, 9.9, 10.4};
+  struct stats_summary summary;
+  if (stats_summarize(grams, 5, &summary) != STATS_OK) {
+    return EXIT_FAILURE;
+  }
+  printf("mean = %.2f, deviation = %.3f\n", summary.mean, summary.sample_deviation);
+  return EXIT_SUCCESS;
+}
+```
+
+It prints:
+
+```text
+mean = 10.10, deviation = 0.255
+```
+
+For all parts that there are, `population_deviation` is the right one.
+
 ### Compiling
 
 Save an example as `my_program.c`, and link it with the library:
@@ -420,6 +452,8 @@ Each function is described in [`include/stats.h`](include/stats.h):
 | `enum stats_status stats_order_from_smallest(const double *values, size_t *order_out, size_t count)` | writes them from the smallest one to the largest |
 | `enum stats_status stats_wilson_interval(size_t successes, size_t trials, struct stats_interval *interval_out)` | gives Wilson's interval of a proportion, at 95% confidence |
 | `enum stats_status stats_percentile(double percent, const double *values, size_t count, double *percentile_out)` | finds a percentile by the nearest rank |
+| `enum stats_status stats_summarize(const double *values, size_t count, struct stats_summary *summary_out)` | gives the mean, both variances and both standard deviations |
+| `enum stats_status stats_summarize_column(const struct stats_column *column, struct stats_summary *summary_out)` | does it for one column of a table |
 | `enum stats_status stats_poisson_binomial(const double *probabilities, size_t event_count, double *chances_out, size_t chance_count)` | gives the chances that none, one, two or more events come |
 | `enum stats_status stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance, double *p_value_out)` | compares a result with simulated ones: (1 + b) / (1 + count) |
 | `enum stats_status stats_monte_carlo_p_values(const double *observed, const struct stats_simulations *simulations, double tie_tolerance, double *p_values_out)` | does it for several tests |
@@ -431,6 +465,8 @@ The header also has these types:
 | `enum stats_step` | What `stats_next_combination()` answers: `STATS_STEP_TAKEN`, `STATS_STEP_END` or `STATS_STEP_REFUSED`. |
 | `struct stats_pools` | The pool of each bin, the number of bins and the number of pools. |
 | `struct stats_interval` | The lower and the upper end of a range. |
+| `struct stats_summary` | The count, the mean, the variances and the deviations. |
+| `struct stats_column` | One column of a table that has its rows one after the other. |
 | `struct stats_simulations` | The simulated values of several tests in one array. |
 
 [`include/stats_status_codes.h`](include/stats_status_codes.h) has every reason for a refused call,
@@ -453,6 +489,7 @@ Each file in `src/` has one subject. Two of them serve others: `counts.c` the fi
 | `order.c` | writes the places of values in their order |
 | `wilson.c` | gives the interval of a proportion |
 | `percentile.c` | finds a percentile without sorting |
+| `summary.c` | gives the mean and the spread of a list or of a column |
 | `poisson_binomial.c` | gives the chances of how many events come |
 | `p_value.c` | compares a result with simulated ones, for one test or for several |
 | `status_codes.c` | the sentence for each status |
