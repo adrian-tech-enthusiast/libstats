@@ -294,7 +294,7 @@ Three machines fail within a year with the probabilities 10%, 20% and 50%, each 
 int main(void) {
   const double probabilities[] = {0.1, 0.2, 0.5};
   double chances[4];
-  if (stats_poisson_binomial(probabilities, 3, 3, chances) != STATS_OK) {
+  if (stats_poisson_binomial(probabilities, 3, chances, 4) != STATS_OK) {
     return EXIT_FAILURE;
   }
   for (size_t n = 0; n <= 3; n++) {
@@ -368,9 +368,9 @@ Each function is described in [`include/stats.h`](include/stats.h):
 | `size_t stats_pool_bins(double *expected, size_t bin_count, double least_expected, size_t *pools_out)` | puts neighboring bins together, until each pool expects enough, and gives the number of pools; 0 for a wrong call |
 | `enum stats_status stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count)` | adjusts the p-values of several tests with Holm's procedure |
 | `enum stats_status stats_holm_adjust_chosen(const double *p_values, const bool *is_chosen, double *adjusted_out, size_t count)` | does it for some of the tests, as if there were no others |
-| `enum stats_status stats_wilson_interval(size_t successes, size_t trials, double *low_out, double *high_out)` | gives Wilson's interval of a proportion, at 95% confidence |
+| `enum stats_status stats_wilson_interval(size_t successes, size_t trials, struct stats_interval *interval_out)` | gives Wilson's interval of a proportion, at 95% confidence |
 | `enum stats_status stats_percentile(double percent, const double *values, size_t count, double *percentile_out)` | finds a percentile by the nearest rank |
-| `enum stats_status stats_poisson_binomial(const double *probabilities, size_t count, size_t largest_event_count, double *chances_out)` | gives the chances that none, one, two or more events come |
+| `enum stats_status stats_poisson_binomial(const double *probabilities, size_t event_count, double *chances_out, size_t chance_count)` | gives the chances that none, one, two or more events come |
 | `double stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance)` | compares a result with simulated ones: (1 + b) / (1 + count); NaN for a wrong call |
 | `enum stats_status stats_monte_carlo_p_values(const double *observed, const struct stats_simulations *simulations, double tie_tolerance, double *p_values_out)` | does it for several tests |
 
@@ -379,6 +379,7 @@ The header also has these types:
 | Name | What it is |
 |---|---|
 | `enum stats_step` | What `stats_next_combination()` answers: `STATS_STEP_TAKEN`, `STATS_STEP_END` or `STATS_STEP_REFUSED`. |
+| `struct stats_interval` | The lower and the upper end of a range. |
 | `struct stats_simulations` | The simulated values of several tests in one array. |
 
 [`include/stats_status_codes.h`](include/stats_status_codes.h) has every reason for a refused call,

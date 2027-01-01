@@ -22,7 +22,6 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <allocator_overlap.h>
-#include <allocator_size.h>
 #include <num.h>
 #include "../include/stats.h"
 
@@ -67,7 +66,7 @@ static bool are_arrays_right(const double *probabilities, size_t event_count, co
   if (probabilities == NULL && event_count > 0) {
     return false;
   }
-  if (chances == NULL) {
+  if (chances == NULL || chance_count == 0) {
     return false;
   }
   const struct allocator_block blocks[] = {allocator_read_doubles(probabilities, event_count), allocator_written_doubles(chances, chance_count)};
@@ -78,20 +77,19 @@ static bool are_arrays_right(const double *probabilities, size_t event_count, co
 }
 
 /** {@inheritdoc} */
-enum stats_status stats_poisson_binomial(const double *probabilities, size_t count, size_t largest_event_count, double *chances_out) {
-  size_t chance_count = allocator_size_add(largest_event_count, 1);
-  if (!are_arrays_right(probabilities, count, chances_out, chance_count)) {
+enum stats_status stats_poisson_binomial(const double *probabilities, size_t event_count, double *chances_out, size_t chance_count) {
+  if (!are_arrays_right(probabilities, event_count, chances_out, chance_count)) {
     return STATS_BAD_ARGUMENT;
   }
-  if (!num_are_probabilities(probabilities, count)) {
+  if (!num_are_probabilities(probabilities, event_count)) {
     return STATS_NO_PROBABILITY;
   }
 
   // Without an event, it is certain that none comes.
   num_clear(chances_out, chance_count);
   chances_out[0] = 1.0;
-  for (size_t i = 0; i < count; i++) {
-    size_t most_so_far = num_smaller_size(i + 1, largest_event_count);
+  for (size_t i = 0; i < event_count; i++) {
+    size_t most_so_far = num_smaller_size(i + 1, chance_count - 1);
     add_event(probabilities[i], chances_out, most_so_far);
   }
   return STATS_OK;

@@ -41,13 +41,14 @@
  */
 static bool are_all_refused(void) {
   double number = 0.0;
+  struct stats_interval interval;
   const enum stats_status statuses[] = {
     stats_holm_adjust(NULL, &number, 1),
     stats_holm_adjust_chosen(NULL, NULL, &number, 1),
     stats_monte_carlo_p_values(NULL, NULL, 0.0, &number),
     stats_percentile(50, NULL, 1, &number),
-    stats_wilson_interval(2, 1, &number, NULL),
-    stats_poisson_binomial(NULL, 1, 0, &number),
+    stats_wilson_interval(2, 1, &interval),
+    stats_poisson_binomial(NULL, 1, &number, 1),
   };
   size_t combinations = stats_combinations(SIZE_MAX, 2);
   double statistic = stats_chi_square(NULL, NULL, 1);
