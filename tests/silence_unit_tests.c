@@ -19,7 +19,6 @@
  *   each function that prints, in the source and in the compiled files.
  */
 
-#include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -41,6 +40,7 @@
  */
 static bool are_all_refused(void) {
   double number = 0.0;
+  size_t place = 0;
   struct stats_interval interval;
   const enum stats_status statuses[] = {
     stats_holm_adjust(NULL, &number, 1),
@@ -49,17 +49,13 @@ static bool are_all_refused(void) {
     stats_percentile(50, NULL, 1, &number),
     stats_wilson_interval(2, 1, &interval),
     stats_poisson_binomial(NULL, 1, &number, 1),
+    stats_combinations(SIZE_MAX, 2, &place),
+    stats_chi_square(NULL, NULL, 1, &number),
+    stats_monte_carlo_p_value(1.0, NULL, 1, 0.0, &number),
   };
-  size_t combinations = stats_combinations(SIZE_MAX, 2);
-  double statistic = stats_chi_square(NULL, NULL, 1);
-  double p_value = stats_monte_carlo_p_value(1.0, NULL, 1, 0.0);
   size_t pool_count = stats_pool_bins(NULL, 1, 5.0, NULL);
-  bool has_no_statistic = isnan(statistic);
-  bool has_no_p_value = isnan(p_value);
   enum stats_step step = stats_next_combination(NULL, 1, 1);
   bool are_refused = (step == STATS_STEP_REFUSED && pool_count == 0);
-  bool are_numbers_refused = (combinations == 0 && has_no_statistic && has_no_p_value);
-  are_refused = are_refused && are_numbers_refused;
   for (size_t i = 0; i < sizeof(statuses) / sizeof(statuses[0]); i++) {
     are_refused = are_refused && statuses[i] != STATS_OK;
   }

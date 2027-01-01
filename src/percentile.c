@@ -246,18 +246,22 @@ static double find_value_of_rank(const double *values, size_t count, size_t rank
 
 /** {@inheritdoc} */
 enum stats_status stats_percentile(double percent, const double *values, size_t count, double *percentile_out) {
-  if (values == NULL || percentile_out == NULL || count == 0) {
+  if (percentile_out == NULL) {
     return STATS_BAD_ARGUMENT;
   }
   uint64_t thousandths = percent_in_thousandths(percent);
-  if (thousandths == 0) {
-    return STATS_BAD_ARGUMENT;
+  double percentile = (double)NAN;
+  enum stats_status status = STATS_BAD_ARGUMENT;
+  if (values != NULL && count > 0 && thousandths > 0) {
+    struct place_range range = find_place_range(values, count);
+    status = is_range_finite(range) ? STATS_OK : STATS_NOT_FINITE;
+    if (status == STATS_OK) {
+      size_t rank = percentile_rank(count, thousandths);
+      percentile = find_value_of_rank(values, count, rank, range);
+    }
   }
-  struct place_range range = find_place_range(values, count);
-  if (!is_range_finite(range)) {
-    return STATS_NOT_FINITE;
-  }
-  size_t rank = percentile_rank(count, thousandths);
-  *percentile_out = find_value_of_rank(values, count, rank, range);
-  return STATS_OK;
+
+  // It is written last, because it may be a place in the array.
+  *percentile_out = percentile;
+  return status;
 }

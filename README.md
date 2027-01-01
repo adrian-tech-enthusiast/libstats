@@ -12,12 +12,12 @@ simulations. The statistics follow published papers, such as
 
 ## Features
 
-- **Combinations without overflow:** `stats_combinations()` gives C(n, k) exactly, or 0 when it
+- **Combinations without overflow:** `stats_combinations()` gives C(n, k) exactly, or says that it
   doesn't fit in a `size_t`. Each step is reduced and checked before it is multiplied.
 - **Every combination in its turn:** `stats_next_combination()` goes from one to the next, and tells
   the last one from an array that holds no combination.
-- **A chi-square that shows bad input:** a NULL array, or a count that is negative or not finite,
-  gives `NAN`, never the 0 of a perfect fit.
+- **A chi-square that shows bad input:** a NULL array, or a count that is negative or not finite, is
+  refused, and the statistic is NaN then, never the 0 of a perfect fit.
 - **Bins that expect enough:** `stats_pool_bins()` puts neighboring bins together, until each pool
   expects the least count that you ask for, such as 5. A sum that only the rounding keeps below it
   counts as enough.
@@ -130,13 +130,22 @@ It counts the combinations of 6 out of 49, and computes a chi-square statistic o
 #include <stats.h>
 
 int main(void) {
-  size_t combination_count = stats_combinations(49, 6);
+  size_t combination_count = 0;
+  enum stats_status status = stats_combinations(49, 6, &combination_count);
+  if (status != STATS_OK) {
+    const char *reason = stats_status_text(status);
+    fprintf(stderr, "%s\n", reason);
+    return EXIT_FAILURE;
+  }
   printf("C(49, 6) = %zu\n", combination_count);
 
   // How often each of two categories came, and how often it was expected.
   const double observed[] = {6.0, 2.0};
   const double expected[] = {4.0, 4.0};
-  double chi_square = stats_chi_square(observed, expected, 2);
+  double chi_square = 0.0;
+  if (stats_chi_square(observed, expected, 2, &chi_square) != STATS_OK) {
+    return EXIT_FAILURE;
+  }
   printf("chi-square = %.1f\n", chi_square);
   return EXIT_SUCCESS;
 }
@@ -169,7 +178,10 @@ int main(void) {
   printf("90th percentile = %.1f\n", percentile);
 
   // How often chance alone gives 9 points or more.
-  double p_value = stats_monte_carlo_p_value(9.0, simulated, 10, 1e-9);
+  double p_value = 0.0;
+  if (stats_monte_carlo_p_value(9.0, simulated, 10, 1e-9, &p_value) != STATS_OK) {
+    return EXIT_FAILURE;
+  }
   printf("p-value = %.3f\n", p_value);
   return EXIT_SUCCESS;
 }
@@ -336,7 +348,10 @@ int main(void) {
   for (size_t bin = 0; bin < 5; bin++) {
     pooled[pools[bin]] += observed[bin];
   }
-  double statistic = stats_chi_square(pooled, expected, pool_count);
+  double statistic = 0.0;
+  if (stats_chi_square(pooled, expected, pool_count, &statistic) != STATS_OK) {
+    return EXIT_FAILURE;
+  }
   printf("%zu pools, chi-square = %.2f\n", pool_count, statistic);
   return EXIT_SUCCESS;
 }
@@ -362,16 +377,16 @@ Each function is described in [`include/stats.h`](include/stats.h):
 
 | Function | What it does |
 |---|---|
-| `size_t stats_combinations(size_t item_count, size_t chosen_count)` | counts the ways to choose some of the items: C(n, k); 0 when it doesn't fit in a `size_t` |
+| `enum stats_status stats_combinations(size_t item_count, size_t chosen_count, size_t *combinations_out)` | counts the ways to choose some of the items: C(n, k) |
 | `enum stats_step stats_next_combination(size_t *combination, size_t chosen_count, size_t largest)` | goes from one combination to the next, as a dictionary orders them |
-| `double stats_chi_square(const double *observed, const double *expected, size_t count)` | gives Pearson's chi-square statistic; NaN for a wrong call |
+| `enum stats_status stats_chi_square(const double *observed, const double *expected, size_t bin_count, double *statistic_out)` | gives Pearson's chi-square statistic |
 | `size_t stats_pool_bins(double *expected, size_t bin_count, double least_expected, size_t *pools_out)` | puts neighboring bins together, until each pool expects enough, and gives the number of pools; 0 for a wrong call |
 | `enum stats_status stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count)` | adjusts the p-values of several tests with Holm's procedure |
 | `enum stats_status stats_holm_adjust_chosen(const double *p_values, const bool *is_chosen, double *adjusted_out, size_t count)` | does it for some of the tests, as if there were no others |
 | `enum stats_status stats_wilson_interval(size_t successes, size_t trials, struct stats_interval *interval_out)` | gives Wilson's interval of a proportion, at 95% confidence |
 | `enum stats_status stats_percentile(double percent, const double *values, size_t count, double *percentile_out)` | finds a percentile by the nearest rank |
 | `enum stats_status stats_poisson_binomial(const double *probabilities, size_t event_count, double *chances_out, size_t chance_count)` | gives the chances that none, one, two or more events come |
-| `double stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance)` | compares a result with simulated ones: (1 + b) / (1 + count); NaN for a wrong call |
+| `enum stats_status stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance, double *p_value_out)` | compares a result with simulated ones: (1 + b) / (1 + count) |
 | `enum stats_status stats_monte_carlo_p_values(const double *observed, const struct stats_simulations *simulations, double tie_tolerance, double *p_values_out)` | does it for several tests |
 
 The header also has these types:
@@ -383,8 +398,8 @@ The header also has these types:
 | `struct stats_simulations` | The simulated values of several tests in one array. |
 
 [`include/stats_status_codes.h`](include/stats_status_codes.h) has every reason for a refused call,
-and `stats_status_text()`, which gives the sentence for one. Nothing is written then. No function
-prints anything.
+and `stats_status_text()`, which gives the sentence for one. Nothing is written then, but for a
+single number, which becomes NaN or 0. No function prints anything.
 
 ## How it is built
 

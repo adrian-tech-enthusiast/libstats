@@ -83,16 +83,21 @@ static size_t count_combinations(size_t item_count, size_t step_count) {
 }
 
 /** {@inheritdoc} */
-size_t stats_combinations(size_t item_count, size_t chosen_count) {
+enum stats_status stats_combinations(size_t item_count, size_t chosen_count, size_t *combinations_out) {
+  if (combinations_out == NULL) {
+    return STATS_BAD_ARGUMENT;
+  }
+  *combinations_out = 0;
   if (chosen_count > item_count) {
-    return 0;
+    return STATS_OK;
   }
 
   // C(n, k) and C(n, n - k) are the same number, and the smaller one of k and n - k takes fewer
   // steps.
   size_t left_count = item_count - chosen_count;
   size_t step_count = num_smaller_size(chosen_count, left_count);
-  return count_combinations(item_count, step_count);
+  *combinations_out = count_combinations(item_count, step_count);
+  return (*combinations_out > 0) ? STATS_OK : STATS_TOO_LARGE;
 }
 
 /**
