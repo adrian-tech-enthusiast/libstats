@@ -6,8 +6,8 @@
 
 A C library for statistics: combinations, the chi-square statistic, the Holm adjustment for several
 tests, the Wilson interval, percentiles, the order of values, the mean and the spread, how many of
-several events come, and p-values from simulations. The statistics follow published papers, such as
-[Holm's of 1979](https://www.jstor.org/stable/4615733) and
+several events come, p-values from simulations, and the search for a cycle. The statistics follow
+published papers, such as [Holm's of 1979](https://www.jstor.org/stable/4615733) and
 [Wilson's of 1927](https://doi.org/10.1080/01621459.1927.10502953).
 
 ## Features
@@ -41,10 +41,12 @@ several events come, and p-values from simulations. The statistics follow publis
   the observed value, and that value as one of the results. It sees a tie also when the last bits
   differ. A simulation without a result (a `NaN`) gives no p-value. `stats_monte_carlo_p_values()`
   does it for several tests, whose simulated values stand in one array.
+- **A cycle in a list of events:** `stats_periodogram_find_strongest()` says in which rhythm they
+  come back best, such as each seventh day.
 - **A reason for each refusal:** a function that refuses a call says why, and there is a sentence
   for each reason.
 - **No allocation and no state:** every function only calculates, with `double`, or exactly with
-  whole numbers.
+  whole numbers. Only the periodogram needs memory.
 
 ## Standards and papers
 
@@ -58,6 +60,7 @@ several events come, and p-values from simulations. The statistics follow publis
 | R. E. Barlow and K. D. Heidtmann, [Computing k-out-of-n system reliability](https://doi.org/10.1109/TR.1984.5221843) (IEEE Transactions on Reliability, 1984) | the chances of each number of events, one event after the other | `stats_poisson_binomial()` |
 | Belinda Phipson and Gordon K. Smyth, [Permutation p-values should never be zero](https://doi.org/10.2202/1544-6115.1585) (Statistical Applications in Genetics and Molecular Biology, 2010; also on [arXiv](https://arxiv.org/abs/1603.05766)), section 4 | the p-value (b + 1) / (m + 1) | `stats_monte_carlo_p_value()`, `stats_monte_carlo_p_values()` |
 | Anthony C. Davison and David V. Hinkley, [Bootstrap methods and their application](https://doi.org/10.1017/CBO9780511802843) (Cambridge University Press, 1997), chapter 4 | the same p-value | `stats_monte_carlo_p_value()`, `stats_monte_carlo_p_values()` |
+| Arthur Schuster, [On the investigation of hidden periodicities with application to a supposed 26 day period of meteorological phenomena](https://doi.org/10.1029/TM003i001p00013) (Terrestrial Magnetism, 1898) | the periodogram | `stats_periodogram_find_power()`, `stats_periodogram_find_strongest()` |
 
 What is different:
 
@@ -78,7 +81,7 @@ You need a C11 compiler, such as `gcc` or `clang`. This library comes first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | 4.0.0 or later | tells whether results would be written over what they are made from |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | 4.0.0 or later | gives the memory of a periodogram, and tells whether results would be written over what they are made from |
 
 The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program that
 uses libstats doesn't need it:
@@ -87,7 +90,7 @@ uses libstats doesn't need it:
 |---|---|---|
 | [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | 2.0.0 or later | answers small questions about numbers |
 
-The library allocates nothing.
+Only a periodogram needs memory.
 
 Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest), and
 `.github/build.sh` fetches it.
@@ -98,12 +101,12 @@ The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libstats/releases). These commands install
 version 2.6.0:
 
-1. Download the library and its two headers:
+1. Download the library and its three headers:
 
    ```bash
    VERSION=v2.6.0
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libstats/releases/download/$VERSION/libstats.so -o /usr/local/lib/libstats.so
-   for header in stats stats_status_codes; do
+   for header in stats stats_status_codes stats_periodogram; do
      sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libstats/$VERSION/include/$header.h -o /usr/local/include/$header.h
    done
    ```
@@ -426,6 +429,43 @@ mean = 10.10, deviation = 0.255
 
 For all parts that there are, `population_deviation` is the right one.
 
+### Example 10: a cycle in a list of events
+
+A machine stopped on these days of four weeks, counted from 0. The question is whether there is a
+rhythm:
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <stats_periodogram.h>
+
+int main(void) {
+  const size_t days[] = {0, 7, 8, 14, 21};
+  struct stats_periodogram *periodogram = NULL;
+  if (stats_periodogram_create(28, &periodogram) != STATS_OK) {
+    return EXIT_FAILURE;
+  }
+  struct stats_cycle cycle;
+  enum stats_status status = stats_periodogram_find_strongest(periodogram, days, 5, &cycle);
+  stats_periodogram_destroy(&periodogram);
+  if (status != STATS_OK) {
+    return EXIT_FAILURE;
+  }
+  printf("%zu cycles in 28 days, power = %.2f\n", cycle.frequency, cycle.power);
+  return EXIT_SUCCESS;
+}
+```
+
+It prints:
+
+```text
+4 cycles in 28 days, power = 0.79
+```
+
+So the machine stops about each seventh day. Whether such a power is too large for chance is a
+question for simulations: search in many lists of random days too, and take
+`stats_monte_carlo_p_value()`.
+
 ### Compiling
 
 Save an example as `my_program.c`, and link it with the library:
@@ -436,7 +476,8 @@ gcc -o my_program my_program.c -lstats
 
 ## API
 
-Each function is described in [`include/stats.h`](include/stats.h):
+Each function is described in [`include/stats.h`](include/stats.h) or
+[`include/stats_periodogram.h`](include/stats_periodogram.h):
 
 | Function | What it does |
 |---|---|
@@ -457,8 +498,12 @@ Each function is described in [`include/stats.h`](include/stats.h):
 | `enum stats_status stats_poisson_binomial(const double *probabilities, size_t event_count, double *chances_out, size_t chance_count)` | gives the chances that none, one, two or more events come |
 | `enum stats_status stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance, double *p_value_out)` | compares a result with simulated ones: (1 + b) / (1 + count) |
 | `enum stats_status stats_monte_carlo_p_values(const double *observed, const struct stats_simulations *simulations, double tie_tolerance, double *p_values_out)` | does it for several tests |
+| `enum stats_status stats_periodogram_create(size_t length, struct stats_periodogram **periodogram_out)` | makes a periodogram for sequences of one length |
+| `void stats_periodogram_destroy(struct stats_periodogram **periodogram)` | gives its memory back, and sets the pointer to `NULL`; `NULL` does nothing |
+| `enum stats_status stats_periodogram_find_power(const struct stats_periodogram *periodogram, size_t frequency, const size_t *places, size_t event_count, double *power_out)` | gives the power of one frequency |
+| `enum stats_status stats_periodogram_find_strongest(const struct stats_periodogram *periodogram, const size_t *places, size_t event_count, struct stats_cycle *cycle_out)` | finds the frequency with the largest power |
 
-The header also has these types:
+The headers also have these types:
 
 | Name | What it is |
 |---|---|
@@ -468,6 +513,8 @@ The header also has these types:
 | `struct stats_summary` | The count, the mean, the variances and the deviations. |
 | `struct stats_column` | One column of a table that has its rows one after the other. |
 | `struct stats_simulations` | The simulated values of several tests in one array. |
+| `struct stats_periodogram` | What the lists of one length need. Its fields are for the library only. |
+| `struct stats_cycle` | A frequency and its power. |
 
 [`include/stats_status_codes.h`](include/stats_status_codes.h) has every reason for a refused call,
 and `stats_status_text()`, which gives the sentence for one. A single number becomes NaN then, a
@@ -492,6 +539,7 @@ Each file in `src/` has one subject. Two of them serve others: `counts.c` the fi
 | `summary.c` | gives the mean and the spread of a list or of a column |
 | `poisson_binomial.c` | gives the chances of how many events come |
 | `p_value.c` | compares a result with simulated ones, for one test or for several |
+| `periodogram.c` | finds a cycle in a list of events |
 | `status_codes.c` | the sentence for each status |
 
 What they share comes from other libraries.

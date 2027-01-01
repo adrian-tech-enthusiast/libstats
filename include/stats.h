@@ -32,6 +32,9 @@
  *
  * Each statistic follows a paper, which stands with it. The combinations and the pools of bins
  * follow none.
+ *
+ * @see stats_periodogram.h
+ *   It finds a cycle in a list of events. It stands alone, because it needs memory.
  */
 
 #ifndef STATS_H

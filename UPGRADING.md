@@ -33,7 +33,7 @@ These are shorter now, and give the same numbers:
 | a sort of your own, to find the largest values and their places | `stats_order_from_largest(values, order, count)` |
 | a loop for the mean, and another one for the variance | `stats_summarize(values, count, &summary)` |
 
-The library has two headers now. Install all of them.
+The library has three headers now. Install all of them.
 
 ## From version 1 to version 2
 

@@ -1,0 +1,357 @@
+/*
+  +----------------------------------------------------------------------+
+  | Copyright 2026 Adrián Morelos                                        |
+  +----------------------------------------------------------------------+
+  | This source file is subject to the Apache License 2.0 that is        |
+  | bundled with this package in the file LICENSE, and is available      |
+  | through the World Wide Web at                                        |
+  | <https://www.apache.org/licenses/LICENSE-2.0>.                       |
+  |                                                                      |
+  | SPDX-License-Identifier: Apache-2.0                                  |
+  +----------------------------------------------------------------------+
+  | Author: Adrián Morelos <https://github.com/adrian-tech-enthusiast>   |
+  +----------------------------------------------------------------------+
+*/
+
+/**
+ * @file periodogram_unit_tests.c
+ * @brief Unit tests for the search of a cycle in a list of events.
+ */
+
+#include <math.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <allocator_counter.h>
+#include <test.h>
+#include "../include/stats.h"
+#include "../include/stats_periodogram.h"
+#include "periodogram_unit_tests.h"
+
+/**
+ * The room for the name of a check.
+ */
+#define NAME_SIZE 256
+
+/**
+ * What a power holds before a call.
+ */
+#define UNTOUCHED (-77.0)
+
+/**
+ * The days of 52 weeks.
+ */
+#define DAY_COUNT 364
+
+/**
+ * How many weeks they are.
+ */
+#define WEEK_COUNT 52
+
+/**
+ * Check an event on each seventh day. All events stand at the same step of a turn, so nothing is
+ * rounded, and the power is the square of their number, divided by the length.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_weeks(void) {
+  size_t days[WEEK_COUNT];
+  for (size_t week = 0; week < WEEK_COUNT; week++) {
+    days[week] = 7 * week;
+  }
+  struct stats_periodogram *periodogram = NULL;
+  enum stats_status status = stats_periodogram_create(DAY_COUNT, &periodogram);
+  int failures = unit_test_report("stats_periodogram_create()", status == STATS_OK && periodogram != NULL, "a year of days is accepted");
+  struct stats_cycle cycle = {.frequency = 0, .power = UNTOUCHED};
+  enum stats_status cycle_status = stats_periodogram_find_strongest(periodogram, days, WEEK_COUNT, &cycle);
+  double power = UNTOUCHED;
+  enum stats_status power_status = stats_periodogram_find_power(periodogram, WEEK_COUNT, days, WEEK_COUNT, &power);
+  double twice = UNTOUCHED;
+  enum stats_status twice_status = stats_periodogram_find_power(periodogram, 2 * WEEK_COUNT, days, WEEK_COUNT, &twice);
+  double expected = (double)(WEEK_COUNT * WEEK_COUNT) / DAY_COUNT;
+  failures += unit_test_report("stats_periodogram_find_strongest()", cycle_status == STATS_OK && cycle.frequency == WEEK_COUNT, "an event on each seventh day has 52 cycles in a year");
+  failures += unit_test_value("the power of the 52 cycles", cycle.power, expected, 0.0);
+  failures += unit_test_report("stats_periodogram_find_power()", power_status == STATS_OK && power == cycle.power, "one frequency has the power that the search finds");
+  failures += unit_test_report("stats_periodogram_find_power()", twice_status == STATS_OK && twice == power, "twice the frequency has the same power, and the smaller one is found");
+  stats_periodogram_destroy(&periodogram);
+  return failures;
+}
+
+/**
+ * The length of a sequence that is compared with the formula, and the number of its events.
+ */
+#define PLACE_COUNT 97
+#define EVENT_COUNT 23
+
+/**
+ * Calculate the power as the formula has it, with an angle for each event.
+ *
+ * @param size_t frequency
+ *   The frequency.
+ * @param const size_t *places
+ *   The places of EVENT_COUNT events, in a sequence with PLACE_COUNT places.
+ *
+ * @return double
+ *   The power.
+ */
+static double power_of_formula(size_t frequency, const size_t *places) {
+  double turn = 2.0 * acos(-1.0);
+  double real_sum = 0.0;
+  double imaginary_sum = 0.0;
+  for (size_t i = 0; i < EVENT_COUNT; i++) {
+    double angle = -turn * (double)frequency * (double)places[i] / PLACE_COUNT;
+    real_sum += cos(angle);
+    imaginary_sum += sin(angle);
+  }
+  return (real_sum * real_sum + imaginary_sum * imaginary_sum) / PLACE_COUNT;
+}
+
+/**
+ * Compare each frequency of an irregular sequence with the formula. Some of the events stand at
+ * the same place.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_formula(void) {
+  size_t places[EVENT_COUNT];
+  for (size_t i = 0; i < EVENT_COUNT; i++) {
+    places[i] = (i * i * 13 + i * 5 + 96) % PLACE_COUNT;
+  }
+  struct stats_periodogram *periodogram = NULL;
+  enum stats_status status = stats_periodogram_create(PLACE_COUNT, &periodogram);
+  struct stats_cycle expected = {.frequency = 0, .power = 0.0};
+  size_t mismatches = (status == STATS_OK) ? 0 : 1;
+  for (size_t frequency = 1; frequency <= PLACE_COUNT / 2; frequency++) {
+    double power = UNTOUCHED;
+    double formula = power_of_formula(frequency, places);
+    enum stats_status power_status = stats_periodogram_find_power(periodogram, frequency, places, EVENT_COUNT, &power);
+    bool is_close = unit_test_is_close(power, formula, 1e-11);
+    mismatches += (power_status == STATS_OK && is_close) ? 0 : 1;
+    if (power > expected.power) {
+      expected = (struct stats_cycle){.frequency = frequency, .power = power};
+    }
+  }
+  struct stats_cycle strongest = {.frequency = 0, .power = UNTOUCHED};
+  enum stats_status strongest_status = stats_periodogram_find_strongest(periodogram, places, EVENT_COUNT, &strongest);
+  bool is_same = (strongest.frequency == expected.frequency && strongest.power == expected.power);
+  char name[NAME_SIZE];
+  snprintf(name, sizeof(name), "each frequency has the power of the formula (%zu mismatches)", mismatches);
+  int failures = unit_test_report("stats_periodogram_find_power()", mismatches == 0, name);
+  failures += unit_test_report("stats_periodogram_find_strongest()", strongest_status == STATS_OK && is_same, "it finds the largest of these powers");
+  stats_periodogram_destroy(&periodogram);
+  return failures;
+}
+
+/**
+ * Check the shortest sequence, which has one frequency, and a list without an event.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_shortest_sequence(void) {
+  static const size_t second_place[] = {1};
+  static const size_t both_places[] = {0, 1};
+  struct stats_periodogram *periodogram = NULL;
+  enum stats_status status = stats_periodogram_create(2, &periodogram);
+  struct stats_cycle of_one = {.frequency = 0, .power = UNTOUCHED};
+  struct stats_cycle of_none = {.frequency = 0, .power = UNTOUCHED};
+  double of_both = UNTOUCHED;
+  enum stats_status one_status = stats_periodogram_find_strongest(periodogram, second_place, 1, &of_one);
+  enum stats_status none_status = stats_periodogram_find_strongest(periodogram, NULL, 0, &of_none);
+  enum stats_status both_status = stats_periodogram_find_power(periodogram, 1, both_places, 2, &of_both);
+  int failures = unit_test_report("two places", status == STATS_OK && one_status == STATS_OK && of_one.frequency == 1, "one event has the only frequency");
+  failures += unit_test_value("the power of one event in two places", of_one.power, 0.5, 0.0);
+  failures += unit_test_report("two places", none_status == STATS_OK && of_none.frequency == 1, "no events are accepted, also without the array");
+  failures += unit_test_value("the power without an event", of_none.power, 0.0, 0.0);
+  failures += unit_test_report("two places", both_status == STATS_OK, "an event at each place is accepted");
+  failures += unit_test_value("the power of an event at each place", of_both, 0.0, 1e-30);
+  stats_periodogram_destroy(&periodogram);
+  return failures;
+}
+
+/**
+ * Check one length that has no periodogram.
+ *
+ * @param size_t length
+ *   The length.
+ * @param enum stats_status expected
+ *   The status.
+ * @param const char *name
+ *   What is refused.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_refused_length(size_t length, enum stats_status expected, const char *name) {
+  // It points somewhere before the call, and has to be NULL afterwards.
+  size_t somewhere = 0;
+  void *before = &somewhere;
+  struct stats_periodogram *periodogram = before;
+  enum stats_status status = stats_periodogram_create(length, &periodogram);
+  return unit_test_report("stats_periodogram_create()", status == expected && periodogram == NULL, name);
+}
+
+/**
+ * Check the lengths that are refused, and a call without a place for the periodogram.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_refused_lengths(void) {
+  int failures = check_refused_length(0, STATS_BAD_ARGUMENT, "a sequence without a place is refused");
+  failures += check_refused_length(1, STATS_BAD_ARGUMENT, "a sequence with one place is refused");
+  failures += check_refused_length((size_t)1 << 32, STATS_TOO_LARGE, "a length whose square doesn't fit is refused");
+  failures += check_refused_length(SIZE_MAX, STATS_TOO_LARGE, "the largest size_t is refused");
+  enum stats_status without_place = stats_periodogram_create(7, NULL);
+  return failures + unit_test_report("stats_periodogram_create()", without_place == STATS_BAD_ARGUMENT, "no place for the periodogram is refused");
+}
+
+/**
+ * Check that the pointer to a periodogram is NULL after its end, and that a second end does
+ * nothing.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_end(void) {
+  struct stats_periodogram *periodogram = NULL;
+  enum stats_status status = stats_periodogram_create(7, &periodogram);
+  bool is_made = (periodogram != NULL);
+  stats_periodogram_destroy(&periodogram);
+  int failures = unit_test_report("stats_periodogram_destroy()", status == STATS_OK && is_made && periodogram == NULL, "the pointer is NULL afterwards");
+  stats_periodogram_destroy(&periodogram);
+  stats_periodogram_destroy(NULL);
+  return failures + unit_test_report("stats_periodogram_destroy()", periodogram == NULL, "a pointer that is NULL already, and none, are no mistakes");
+}
+
+/**
+ * Check one list of events that both searches refuse.
+ *
+ * @param const struct stats_periodogram *periodogram
+ *   The periodogram.
+ * @param const size_t *places
+ *   The places of the events.
+ * @param size_t event_count
+ *   Their number.
+ * @param const char *name
+ *   What is refused.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_refused_events(const struct stats_periodogram *periodogram, const size_t *places, size_t event_count, const char *name) {
+  double power = UNTOUCHED;
+  struct stats_cycle cycle = {.frequency = 7, .power = UNTOUCHED};
+  enum stats_status power_status = stats_periodogram_find_power(periodogram, 1, places, event_count, &power);
+  enum stats_status cycle_status = stats_periodogram_find_strongest(periodogram, places, event_count, &cycle);
+  bool is_nan = isnan(power);
+  bool is_cycle_nan = isnan(cycle.power);
+  bool are_refused = (power_status == STATS_BAD_ARGUMENT && cycle_status == STATS_BAD_ARGUMENT);
+  bool is_empty = (is_nan && is_cycle_nan && cycle.frequency == 0);
+  return unit_test_report("both searches", are_refused && is_empty, name);
+}
+
+/**
+ * Check one frequency.
+ *
+ * @param const struct stats_periodogram *periodogram
+ *   The periodogram.
+ * @param size_t frequency
+ *   The frequency.
+ * @param enum stats_status expected
+ *   The status.
+ * @param const char *name
+ *   What the frequency is.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_frequency(const struct stats_periodogram *periodogram, size_t frequency, enum stats_status expected, const char *name) {
+  static const size_t places[] = {0, 3};
+  double power = UNTOUCHED;
+  enum stats_status status = stats_periodogram_find_power(periodogram, frequency, places, 2, &power);
+  bool is_nan = isnan(power);
+  return unit_test_report("stats_periodogram_find_power()", status == expected && is_nan == (expected != STATS_OK), name);
+}
+
+/**
+ * Check the searches that are refused.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_refused_searches(void) {
+  static const size_t right[] = {0, 6};
+  static const size_t behind_last[] = {0, 7};
+  struct stats_periodogram *periodogram = NULL;
+  enum stats_status status = stats_periodogram_create(7, &periodogram);
+  int failures = unit_test_report("stats_periodogram_create()", status == STATS_OK, "seven places are accepted");
+  failures += check_refused_events(NULL, right, 2, "no periodogram is refused");
+  failures += check_refused_events(periodogram, NULL, 2, "events without the array are refused");
+  failures += check_refused_events(periodogram, behind_last, 2, "a place behind the last one is refused");
+  failures += check_frequency(periodogram, 0, STATS_BAD_ARGUMENT, "no cycle at all is refused");
+  failures += check_frequency(periodogram, 3, STATS_OK, "half of the length, rounded down, is accepted");
+  failures += check_frequency(periodogram, 4, STATS_BAD_ARGUMENT, "more cycles than half of the length are refused");
+  enum stats_status without_power = stats_periodogram_find_power(periodogram, 1, right, 2, NULL);
+  enum stats_status without_cycle = stats_periodogram_find_strongest(periodogram, right, 2, NULL);
+  failures += unit_test_report("both searches", without_power == STATS_BAD_ARGUMENT && without_cycle == STATS_BAD_ARGUMENT, "no place for the result is refused");
+  stats_periodogram_destroy(&periodogram);
+  return failures;
+}
+
+/**
+ * How often a periodogram asks for memory: for itself, and for its cosines and its sines.
+ */
+#define PERIODOGRAM_REQUESTS 3
+
+/**
+ * Make a periodogram and search in it.
+ *
+ * @param void *context
+ *   Nothing.
+ *
+ * @return enum allocator_job_result
+ *   How the job ended.
+ */
+static enum allocator_job_result create_and_search(void *context) {
+  (void)context;
+  static const size_t places[] = {0, 2, 4, 6};
+  struct stats_periodogram *periodogram = NULL;
+  enum stats_status status = stats_periodogram_create(8, &periodogram);
+  if (status == STATS_NO_MEMORY && periodogram == NULL) {
+    return ALLOCATOR_JOB_FAILED;
+  }
+  struct stats_cycle cycle = {.frequency = 0, .power = 0.0};
+  enum stats_status cycle_status = stats_periodogram_find_strongest(periodogram, places, 4, &cycle);
+  stats_periodogram_destroy(&periodogram);
+  return (cycle_status == STATS_OK && cycle.frequency == 4) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_WRONG;
+}
+
+/**
+ * Check a periodogram without the memory for one of its parts.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_missing_memory(void) {
+  struct allocator_counter *counter = allocator_counter_of_program();
+  const struct allocator_counter_job job = {.run = create_and_search, .request_count = PERIODOGRAM_REQUESTS};
+  struct allocator_counter_result result = allocator_counter_fail_both_ways(counter, &job);
+  return unit_test_report("stats_periodogram_create()", result.is_right, result.text);
+}
+
+/** {@inheritdoc} */
+int run_periodogram_unit_tests(void) {
+  int failures = check_weeks();
+  failures += check_formula();
+  failures += check_shortest_sequence();
+  failures += check_refused_lengths();
+  failures += check_end();
+  failures += check_refused_searches();
+  failures += check_missing_memory();
+  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+}

@@ -25,6 +25,7 @@
 #include <stdlib.h>
 #include <test.h>
 #include "../include/stats.h"
+#include "../include/stats_periodogram.h"
 #include "silence_unit_tests.h"
 
 /**
@@ -44,6 +45,8 @@ static bool are_all_refused(void) {
   struct stats_interval interval;
   struct stats_pools pools = {.pool_of_bin = &place, .bin_count = 1};
   struct stats_summary summary;
+  struct stats_periodogram *periodogram = NULL;
+  struct stats_cycle cycle;
   const enum stats_status statuses[] = {
     stats_holm_adjust(NULL, &number, &place, 1),
     stats_holm_adjust_chosen(NULL, NULL, &number, &place, 1),
@@ -61,6 +64,9 @@ static bool are_all_refused(void) {
     stats_order_from_smallest(NULL, &place, 1),
     stats_summarize(NULL, 1, &summary),
     stats_summarize_column(NULL, &summary),
+    stats_periodogram_create(0, &periodogram),
+    stats_periodogram_find_power(NULL, 1, NULL, 0, &number),
+    stats_periodogram_find_strongest(NULL, NULL, 0, &cycle),
   };
   enum stats_step step = stats_next_combination(NULL, 1, 1);
   bool are_refused = (step == STATS_STEP_REFUSED);
