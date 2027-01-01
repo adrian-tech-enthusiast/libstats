@@ -26,6 +26,7 @@
 #include "holm_chosen_unit_tests.h"
 #include "holm_unit_tests.h"
 #include "next_combination_unit_tests.h"
+#include "order_unit_tests.h"
 #include "p_value_unit_tests.h"
 #include "p_values_unit_tests.h"
 #include "percentile_unit_tests.h"
@@ -52,6 +53,7 @@ int main(void) {
     {"stats_chi_square_pooled()", run_chi_square_pooled_unit_tests},
     {"stats_holm_adjust()", run_holm_unit_tests},
     {"stats_holm_adjust_chosen()", run_holm_chosen_unit_tests},
+    {"the order of values", run_order_unit_tests},
     {"stats_wilson_interval()", run_wilson_unit_tests},
     {"stats_percentile()", run_percentile_unit_tests},
     {"stats_poisson_binomial()", run_poisson_binomial_unit_tests},
