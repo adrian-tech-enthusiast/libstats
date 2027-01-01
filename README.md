@@ -106,7 +106,8 @@ version 2.6.0:
 
    ```bash
    VERSION=v2.6.0
-   sudo curl -fL https://github.com/adrian-tech-enthusiast/libstats/releases/download/$VERSION/libstats.so -o /usr/local/lib/libstats.so
+   sudo curl -fL https://github.com/adrian-tech-enthusiast/libstats/releases/download/$VERSION/libstats.so.2 -o /usr/local/lib/libstats.so.2
+   sudo ln -sf libstats.so.2 /usr/local/lib/libstats.so
    for header in stats stats_status_codes stats_periodogram stats_spread; do
      sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libstats/$VERSION/include/$header.h -o /usr/local/include/$header.h
    done
