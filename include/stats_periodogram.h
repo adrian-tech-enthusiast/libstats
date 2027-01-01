@@ -131,8 +131,9 @@ enum stats_status stats_periodogram_find_power(const struct stats_periodogram *p
  * @param size_t event_count
  *   The number of events. With 0, each power is 0, and the array may be NULL.
  * @param struct stats_cycle *cycle_out
- *   Receives the frequency and its power. Of equal powers, it is the one with the smallest
- *   frequency.
+ *   Receives the largest power, and the smallest frequency that has it. Two powers are equal here
+ *   when they differ by no more than 1e-9 * max(1, largest power): a rhythm gives its frequency and
+ *   each multiple of it the same power, apart from the rounding.
  *
  * @return enum stats_status
  *   STATS_OK, or STATS_BAD_ARGUMENT, and the frequency is 0 and its power NaN then: for a NULL

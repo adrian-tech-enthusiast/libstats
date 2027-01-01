@@ -24,12 +24,15 @@
 #include <stdint.h>
 #include <allocator.h>
 #include <allocator_size.h>
+#include <num_check.h>
 #include "../include/stats_periodogram.h"
 
 /**
- * Two pi: one full turn.
+ * How far two powers may be apart and still count as equal, as a part of the largest one. Below a
+ * largest power of 1, it is the distance itself. A rhythm gives its frequency and each multiple of
+ * it the same power, and only the rounding of the sums makes one of them larger.
  */
-#define FULL_TURN 6.283185307179586
+#define EQUAL_POWERS 1e-9
 
 /**
  * One full turn in as many steps as the sequence has places. An event of the frequency m at the
@@ -68,7 +71,7 @@ struct stats_periodogram {
 static void write_turn(struct stats_periodogram *periodogram) {
   for (size_t step = 0; step < periodogram->length; step++) {
     // From left to right: dividing the step by T first gives other last bits.
-    double angle = -FULL_TURN * (double)step / (double)periodogram->length;
+    double angle = -NUM_TWO_PI * (double)step / (double)periodogram->length;
     periodogram->cosines[step] = cos(angle);
     periodogram->sines[step] = sin(angle);
   }
@@ -201,6 +204,22 @@ enum stats_status stats_periodogram_find_power(const struct stats_periodogram *p
   return STATS_OK;
 }
 
+/**
+ * Tell whether a power equals the largest one, apart from the rounding.
+ *
+ * @param double power
+ *   The power.
+ * @param double largest
+ *   The largest power, which is no smaller.
+ *
+ * @return bool
+ *   true when it does.
+ */
+static bool equals_largest(double power, double largest) {
+  double largest_distance = EQUAL_POWERS * fmax(1.0, largest);
+  return largest - power <= largest_distance;
+}
+
 /** {@inheritdoc} */
 enum stats_status stats_periodogram_find_strongest(const struct stats_periodogram *periodogram, const size_t *places, size_t event_count, struct stats_cycle *cycle_out) {
   if (cycle_out == NULL) {
@@ -210,12 +229,14 @@ enum stats_status stats_periodogram_find_strongest(const struct stats_periodogra
   if (!has_places(periodogram, places, event_count)) {
     return STATS_BAD_ARGUMENT;
   }
-  struct stats_cycle strongest = {.frequency = 1, .power = calculate_power(periodogram, 1, places, event_count)};
-  size_t frequency_count = periodogram->length / 2;
-  for (size_t frequency = 2; frequency <= frequency_count; frequency++) {
+
+  // From the largest frequency down, so the last one that equals the largest power is the smallest.
+  struct stats_cycle strongest = {.frequency = 0, .power = 0.0};
+  for (size_t frequency = periodogram->length / 2; frequency > 0; frequency--) {
     double power = calculate_power(periodogram, frequency, places, event_count);
-    if (power > strongest.power) {
-      strongest = (struct stats_cycle){.frequency = frequency, .power = power};
+    strongest.power = fmax(strongest.power, power);
+    if (equals_largest(power, strongest.power)) {
+      strongest.frequency = frequency;
     }
   }
   *cycle_out = strongest;

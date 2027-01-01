@@ -147,6 +147,111 @@ static int check_formula(void) {
 }
 
 /**
+ * The longest rhythm that is checked, and the most events of one.
+ */
+#define LONGEST_RHYTHM 30
+#define MOST_EVENTS 52
+
+/**
+ * How many regular sequences are checked: one for each place where a rhythm can begin, 2 + 3 + ...
+ * + 30, with three numbers of events.
+ */
+#define REGULAR_COUNT 1392
+
+/**
+ * Look for the cycle of events that stand in the same distance from each other.
+ *
+ * @param size_t rhythm
+ *   The distance from one event to the next, at most LONGEST_RHYTHM.
+ * @param size_t event_count
+ *   The number of events, at most MOST_EVENTS. The sequence ends with the last rhythm.
+ * @param size_t first_place
+ *   The place of the first event, below the rhythm.
+ *
+ * @return bool
+ *   true when the sequence has as many cycles as events, and the power is the square of their
+ *   number, divided by the length.
+ */
+static bool has_cycle_per_event(size_t rhythm, size_t event_count, size_t first_place) {
+  size_t places[MOST_EVENTS];
+  for (size_t i = 0; i < event_count; i++) {
+    places[i] = first_place + (rhythm * i);
+  }
+  struct stats_periodogram *periodogram = NULL;
+  enum stats_status status = stats_periodogram_create(rhythm * event_count, &periodogram);
+  struct stats_cycle cycle = {.frequency = 0, .power = UNTOUCHED};
+  enum stats_status cycle_status = stats_periodogram_find_strongest(periodogram, places, event_count, &cycle);
+  stats_periodogram_destroy(&periodogram);
+  double expected = (double)event_count / (double)rhythm;
+  bool is_close = unit_test_is_close(cycle.power, expected, 1e-11);
+  bool is_found = (status == STATS_OK && cycle_status == STATS_OK);
+  return is_found && cycle.frequency == event_count && is_close;
+}
+
+/**
+ * Check regular events with each rhythm from 2 to 30, from each first place. Each multiple of the
+ * right frequency has the same power, and the rounding makes many of them larger.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_regular_events(void) {
+  static const size_t event_counts[] = {12, 24, MOST_EVENTS};
+  size_t sequence_count = 0;
+  size_t right_count = 0;
+  for (size_t rhythm = 2; rhythm <= LONGEST_RHYTHM; rhythm++) {
+    for (size_t i = 0; i < sizeof(event_counts) / sizeof(event_counts[0]); i++) {
+      for (size_t first_place = 0; first_place < rhythm; first_place++) {
+        bool is_right = has_cycle_per_event(rhythm, event_counts[i], first_place);
+        right_count += is_right ? 1 : 0;
+        sequence_count++;
+      }
+    }
+  }
+  char name[NAME_SIZE];
+  snprintf(name, sizeof(name), "regular events have one cycle per event, and no multiple of it (%zu of %zu)", right_count, sequence_count);
+  return unit_test_report("stats_periodogram_find_strongest()", sequence_count == REGULAR_COUNT && right_count == REGULAR_COUNT, name);
+}
+
+/**
+ * How many events stand at one place, for two powers that are close to each other.
+ */
+#define CROWD 20000
+
+/**
+ * Check the two sides of "equal". The same crowd stands at the places 0 and 5 of ten, so the
+ * frequencies 2 and 4 would have the same power. One more event at the place 2 makes the one of 4
+ * larger, by less than a ten-thousandth of it. And when each place has one event, no frequency has
+ * a power: only rounding is left, and the answer is the smallest frequency.
+ *
+ * @return int
+ *   The number of failed checks.
+ */
+static int check_close_powers(void) {
+  static size_t places[2 * CROWD + 1];
+  for (size_t i = 0; i < CROWD; i++) {
+    places[i] = 0;
+    places[CROWD + i] = 5;
+  }
+  places[2 * CROWD] = 2;
+  struct stats_periodogram *periodogram = NULL;
+  enum stats_status status = stats_periodogram_create(10, &periodogram);
+  double of_two = UNTOUCHED;
+  enum stats_status power_status = stats_periodogram_find_power(periodogram, 2, places, 2 * CROWD + 1, &of_two);
+  struct stats_cycle cycle = {.frequency = 0, .power = UNTOUCHED};
+  enum stats_status cycle_status = stats_periodogram_find_strongest(periodogram, places, 2 * CROWD + 1, &cycle);
+  int failures = unit_test_report("two close powers", status == STATS_OK && power_status == STATS_OK && cycle_status == STATS_OK, "both are calculated");
+  failures += unit_test_report("two close powers", cycle.power > of_two && cycle.power < 1.0001 * of_two, "they differ by less than a ten-thousandth");
+  failures += unit_test_report("two close powers", cycle.frequency == 4, "the larger one is found, though its frequency is larger too");
+
+  static const size_t each_place[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+  enum stats_status each_status = stats_periodogram_find_strongest(periodogram, each_place, 10, &cycle);
+  failures += unit_test_report("an event at each place", each_status == STATS_OK && cycle.frequency == 1, "no frequency has a power, and the smallest one is given");
+  stats_periodogram_destroy(&periodogram);
+  return failures;
+}
+
+/**
  * Check the shortest sequence, which has one frequency, and a list without an event.
  *
  * @return int
@@ -348,6 +453,8 @@ static int check_missing_memory(void) {
 int run_periodogram_unit_tests(void) {
   int failures = check_weeks();
   failures += check_formula();
+  failures += check_regular_events();
+  failures += check_close_powers();
   failures += check_shortest_sequence();
   failures += check_refused_lengths();
   failures += check_end();
