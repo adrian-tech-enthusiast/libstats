@@ -22,6 +22,14 @@ is still right, because `STATS_OK` is 0.
 | `stats_chi_square()` without a bin gave 0 | It gives `STATS_BAD_ARGUMENT`: a perfect fit of nothing hides a mistake |
 | `double p = stats_monte_carlo_p_value(x, simulated, count, tolerance);` | `stats_monte_carlo_p_value(x, simulated, count, tolerance, &p)`, and a status |
 | A refused percentile or interval left the variable as it was | It becomes NaN, so that nobody goes on with an earlier number |
+| `size_t pool_count = stats_pool_bins(e, bins, 5.0, pool_of_bin);` | `struct stats_pools pools = {.pool_of_bin = pool_of_bin, .bin_count = bins};` and `stats_pool_bins(5.0, e, &pools)`; the number is `pools.pool_count` |
+
+These are shorter now, and give the same numbers:
+
+| Version 2 | Version 3 |
+|---|---|
+| a loop that adds the observed counts to their pools | `stats_pool_counts(&pools, observed, pooled)` |
+| `stats_pool_bins()`, that loop and `stats_chi_square()` | `stats_chi_square_pooled(5.0, observed, expected, bins, &statistic, &pool_count)` |
 
 The library has two headers now. Install all of them.
 

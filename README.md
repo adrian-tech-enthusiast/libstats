@@ -18,9 +18,9 @@ simulations. The statistics follow published papers, such as
   the last one from an array that holds no combination.
 - **A chi-square that shows bad input:** a NULL array, or a count that is negative or not finite, is
   refused, and the statistic is NaN then, never the 0 of a perfect fit.
-- **Bins that expect enough:** `stats_pool_bins()` puts neighboring bins together, until each pool
-  expects the least count that you ask for, such as 5. A sum that only the rounding keeps below it
-  counts as enough.
+- **Bins that expect enough:** `stats_chi_square_pooled()` puts neighboring bins together, until
+  each pool expects the least count that you ask for, such as 5, and compares the pools. A sum that
+  only the rounding keeps below it counts as enough.
 - **Holm's adjustment for several tests:** each test gets its adjusted p-value, in the order of the
   input, and equal p-values get equal ones. `stats_holm_adjust_chosen()` takes some of the tests and
   leaves the places of the others as they are.
@@ -44,7 +44,7 @@ simulations. The statistics follow published papers, such as
 
 | Source | What the library takes from it | Where |
 |---|---|---|
-| Karl Pearson, [On the criterion that a given system of deviations from the probable in the case of a correlated system of variables is such that it can be reasonably supposed to have arisen from random sampling](https://doi.org/10.1080/14786440009463897) (Philosophical Magazine, 1900) | the chi-square statistic | `stats_chi_square()` |
+| Karl Pearson, [On the criterion that a given system of deviations from the probable in the case of a correlated system of variables is such that it can be reasonably supposed to have arisen from random sampling](https://doi.org/10.1080/14786440009463897) (Philosophical Magazine, 1900) | the chi-square statistic | `stats_chi_square()`, `stats_chi_square_pooled()` |
 | Sture Holm, [A simple sequentially rejective multiple test procedure](https://www.jstor.org/stable/4615733) (Scandinavian Journal of Statistics, 1979) | the procedure, as one adjusted p-value for each test | `stats_holm_adjust()`, `stats_holm_adjust_chosen()` |
 | Edwin B. Wilson, [Probable inference, the law of succession, and statistical inference](https://doi.org/10.1080/01621459.1927.10502953) (Journal of the American Statistical Association, 1927) | the interval of a proportion | `stats_wilson_interval()` |
 | Rob J. Hyndman and Yanan Fan, [Sample quantiles in statistical packages](https://doi.org/10.1080/00031305.1996.10473566) (The American Statistician, 1996), definition 1 | the percentile by the nearest rank | `stats_percentile()` |
@@ -61,8 +61,9 @@ What is different:
   counts a value that is equal, or closer than your tolerance.
 
 The others follow no paper: `stats_combinations()` computes the definition of C(n, k),
-`stats_next_combination()` takes the combinations in the order of a dictionary, and
-`stats_pool_bins()` fills one pool of bins after the other.
+`stats_next_combination()` takes the combinations in the order of a dictionary, `stats_pool_bins()`
+fills one pool of bins after the other, and `stats_pool_counts()` puts other counts into the same
+pools.
 
 ## Requirements
 
@@ -328,8 +329,7 @@ It prints:
 ### Example 7: put bins together that expect too few
 
 With few expected counts in a bin, one count more or less moves the chi-square statistic far. So the
-bins are put together until each pool expects at least 5. The observed counts go into the same
-pools:
+bins are put together until each pool expects at least 5:
 
 ```c
 #include <stdio.h>
@@ -338,18 +338,10 @@ pools:
 
 int main(void) {
   const double observed[] = {3.0, 1.0, 4.0, 8.0, 4.0};
-  double expected[] = {1.0, 4.0, 6.0, 7.0, 2.0};
-  size_t pools[5];
-  size_t pool_count = stats_pool_bins(expected, 5, 5.0, pools);
-  if (pool_count == 0) {
-    return EXIT_FAILURE;
-  }
-  double pooled[5] = {0.0};
-  for (size_t bin = 0; bin < 5; bin++) {
-    pooled[pools[bin]] += observed[bin];
-  }
+  const double expected[] = {1.0, 4.0, 6.0, 7.0, 2.0};
   double statistic = 0.0;
-  if (stats_chi_square(pooled, expected, pool_count, &statistic) != STATS_OK) {
+  size_t pool_count = 0;
+  if (stats_chi_square_pooled(5.0, observed, expected, 5, &statistic, &pool_count) != STATS_OK) {
     return EXIT_FAILURE;
   }
   printf("%zu pools, chi-square = %.2f\n", pool_count, statistic);
@@ -362,6 +354,8 @@ It prints:
 ```text
 3 pools, chi-square = 1.87
 ```
+
+To see the pools themselves, call `stats_pool_bins()` and `stats_pool_counts()`.
 
 ### Compiling
 
@@ -380,7 +374,9 @@ Each function is described in [`include/stats.h`](include/stats.h):
 | `enum stats_status stats_combinations(size_t item_count, size_t chosen_count, size_t *combinations_out)` | counts the ways to choose some of the items: C(n, k) |
 | `enum stats_step stats_next_combination(size_t *combination, size_t chosen_count, size_t largest)` | goes from one combination to the next, as a dictionary orders them |
 | `enum stats_status stats_chi_square(const double *observed, const double *expected, size_t bin_count, double *statistic_out)` | gives Pearson's chi-square statistic |
-| `size_t stats_pool_bins(double *expected, size_t bin_count, double least_expected, size_t *pools_out)` | puts neighboring bins together, until each pool expects enough, and gives the number of pools; 0 for a wrong call |
+| `enum stats_status stats_pool_bins(double least_expected, double *expected, struct stats_pools *pools)` | puts neighboring bins together, until each pool expects enough |
+| `enum stats_status stats_pool_counts(const struct stats_pools *pools, const double *counts, double *pooled_out)` | puts other counts, such as the observed ones, into the same pools |
+| `enum stats_status stats_chi_square_pooled(double least_expected, const double *observed, const double *expected, size_t bin_count, double *statistic_out, size_t *pool_count_out)` | pools the bins and compares them, in one call and without an array |
 | `enum stats_status stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count)` | adjusts the p-values of several tests with Holm's procedure |
 | `enum stats_status stats_holm_adjust_chosen(const double *p_values, const bool *is_chosen, double *adjusted_out, size_t count)` | does it for some of the tests, as if there were no others |
 | `enum stats_status stats_wilson_interval(size_t successes, size_t trials, struct stats_interval *interval_out)` | gives Wilson's interval of a proportion, at 95% confidence |
@@ -394,22 +390,25 @@ The header also has these types:
 | Name | What it is |
 |---|---|
 | `enum stats_step` | What `stats_next_combination()` answers: `STATS_STEP_TAKEN`, `STATS_STEP_END` or `STATS_STEP_REFUSED`. |
+| `struct stats_pools` | The pool of each bin, the number of bins and the number of pools. |
 | `struct stats_interval` | The lower and the upper end of a range. |
 | `struct stats_simulations` | The simulated values of several tests in one array. |
 
 [`include/stats_status_codes.h`](include/stats_status_codes.h) has every reason for a refused call,
-and `stats_status_text()`, which gives the sentence for one. Nothing is written then, but for a
-single number, which becomes NaN or 0. No function prints anything.
+and `stats_status_text()`, which gives the sentence for one. A single number becomes NaN then, a
+count 0, and an array stays as it is. No function prints anything.
 
 ## How it is built
 
-Each file in `src/` has one subject, and no file calls another one:
+Each file in `src/` has one subject. `counts.c` serves the files for bins:
 
 | File | What it does |
 |---|---|
 | `combinations.c` | counts the ways to choose some of the items, and goes through them |
 | `chi_square.c` | compares counts with the expected ones |
-| `pool_bins.c` | puts bins together that expect too few counts |
+| `chi_square_pooled.c` | does it for pools of bins, in one pass |
+| `counts.c` | looks at the counts of bins, and calculates the term of one bin |
+| `pool_bins.c` | puts bins together that expect too few counts, and other counts in the same way |
 | `holm.c` | adjusts the p-values of several tests, of all or of the chosen ones |
 | `wilson.c` | gives the interval of a proportion |
 | `percentile.c` | finds a percentile without sorting |

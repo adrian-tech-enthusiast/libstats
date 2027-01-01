@@ -20,6 +20,7 @@
 
 #include <stddef.h>
 #include <test.h>
+#include "chi_square_pooled_unit_tests.h"
 #include "chi_square_unit_tests.h"
 #include "combinations_unit_tests.h"
 #include "holm_chosen_unit_tests.h"
@@ -30,6 +31,7 @@
 #include "percentile_unit_tests.h"
 #include "poisson_binomial_unit_tests.h"
 #include "pool_bins_unit_tests.h"
+#include "pool_counts_unit_tests.h"
 #include "silence_unit_tests.h"
 #include "status_unit_tests.h"
 #include "wilson_unit_tests.h"
@@ -46,6 +48,8 @@ int main(void) {
     {"stats_next_combination()", run_next_combination_unit_tests},
     {"stats_chi_square()", run_chi_square_unit_tests},
     {"stats_pool_bins()", run_pool_bins_unit_tests},
+    {"stats_pool_counts()", run_pool_counts_unit_tests},
+    {"stats_chi_square_pooled()", run_chi_square_pooled_unit_tests},
     {"stats_holm_adjust()", run_holm_unit_tests},
     {"stats_holm_adjust_chosen()", run_holm_chosen_unit_tests},
     {"stats_wilson_interval()", run_wilson_unit_tests},

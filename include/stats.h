@@ -21,8 +21,7 @@
  * What holds for all functions:
  *
  * - They only calculate. They allocate no memory, keep nothing and print nothing.
- * - Each one says how it ended: stats_status_codes.h has every answer. Only stats_pool_bins() gives
- *   its number alone.
+ * - Each one says how it ended: stats_status_codes.h has every answer.
  * - When a call is refused, an array stays as it is. A single number becomes NaN, and a count 0, so
  *   that no program goes on with the number from before.
  * - The status is the first thing to look at: fmax() and fmin() leave a NaN out, and then a refused
@@ -149,6 +148,34 @@ enum stats_step stats_next_combination(size_t *combination, size_t chosen_count,
 enum stats_status stats_chi_square(const double *observed, const double *expected, size_t bin_count, double *statistic_out);
 
 /**
+ * The bins of a test, and the pool that each one belongs to.
+ */
+struct stats_pools {
+
+  /**
+   * The pool of each bin, from 0: an array of the caller with bin_count places. stats_pool_bins()
+   * writes it.
+   *
+   * @var size_t *pool_of_bin.
+   */
+  size_t *pool_of_bin;
+
+  /**
+   * The number of bins.
+   *
+   * @var size_t bin_count.
+   */
+  size_t bin_count;
+
+  /**
+   * The number of pools. stats_pool_bins() writes it, and it is 0 before that.
+   *
+   * @var size_t pool_count.
+   */
+  size_t pool_count;
+};
+
+/**
  * Put neighboring bins together, until each pool of them expects enough for a chi-square test.
  *
  * With few expected counts in a bin, one count more or less moves the statistic far. So such
@@ -162,30 +189,69 @@ enum stats_status stats_chi_square(const double *observed, const double *expecte
  * 4.1 and 0.6 fill a pool of 5, although a double makes 4.999999999999999 of them. That is so
  * up to DBL_EPSILON times the sum for each addition. A bin alone is compared as it is.
  *
- * The pools follow from the expected counts alone. The observed counts are put together the
- * same way, before stats_chi_square() gets both arrays with the number of pools:
+ * The pools follow from the expected counts alone. stats_pool_counts() then puts the observed
+ * counts together in the same way. stats_chi_square_pooled() does all of it in one call.
  *
- *   pooled[pools[bin]] += observed[bin];
- *
- * @param double *expected
- *   The expected counts of the bins, each finite and not negative, and together at most
- *   DBL_MAX / 2. Afterwards, the first places have the expected counts of the pools, and the
- *   others mean nothing.
- * @param size_t bin_count
- *   The number of bins.
  * @param double least_expected
- *   The least count that a pool should expect, such as 5; finite and not negative. With 0,
- *   each bin is a pool of its own.
- * @param size_t *pools_out
- *   Receives the pool of each bin, from 0. It must not overlap the expected counts.
+ *   The least count that a pool should expect, such as 5; finite and not negative. With 0, each bin
+ *   is a pool of its own.
+ * @param double *expected
+ *   The expected counts of the bins, each finite and not negative, and together at most DBL_MAX /
+ *   2. Afterwards, the first places have the expected counts of the pools, and the others mean
+ *   nothing.
+ * @param struct stats_pools *pools
+ *   The bins, with a place for the pool of each one. It receives the pools, and their number: 1
+ *   when all bins together expect fewer than the least count.
  *
- * @return size_t
- *   The number of pools. When all bins together expect fewer than the least count, it is 1. 0
- *   without a bin, for a NULL array, when an expected count or the least one is negative or
- *   not finite, when the bins together expect more than DBL_MAX / 2, when the two arrays
- *   overlap, or when their bytes don't fit in a size_t; nothing is written then.
+ * @return enum stats_status
+ *   STATS_OK, or why there is no pool. STATS_BAD_ARGUMENT for a NULL pointer, without a bin, for a
+ *   count that is negative, and when the two arrays share a part. STATS_NOT_FINITE for a count that
+ *   is NaN or infinite. STATS_TOO_LARGE when the bins together expect more than DBL_MAX / 2.
  */
-size_t stats_pool_bins(double *expected, size_t bin_count, double least_expected, size_t *pools_out);
+enum stats_status stats_pool_bins(double least_expected, double *expected, struct stats_pools *pools);
+
+/**
+ * Put the counts of bins together, as stats_pool_bins() has put their expected ones together.
+ *
+ * @param const struct stats_pools *pools
+ *   The pools, as stats_pool_bins() has written them.
+ * @param const double *counts
+ *   The counts, such as the observed ones: one for each bin.
+ * @param double *pooled_out
+ *   Receives the sum of each pool: pool_count numbers.
+ *
+ * @return enum stats_status
+ *   STATS_OK, or STATS_BAD_ARGUMENT: for a NULL pointer, without a pool, for a bin whose pool isn't
+ *   below pool_count, and when the sums share a part with the counts or the pools.
+ */
+enum stats_status stats_pool_counts(const struct stats_pools *pools, const double *counts, double *pooled_out);
+
+/**
+ * Give Pearson's chi-square statistic for bins of which some expect too few counts: put neighboring
+ * bins together, and compare the pools.
+ *
+ * The result is that of stats_pool_bins(), stats_pool_counts() and stats_chi_square(), one after
+ * the other. It needs no array, and both counts stay as they are.
+ *
+ * @param double least_expected
+ *   The least count that a pool should expect, such as 5; finite and not negative.
+ * @param const double *observed
+ *   The observed counts, one for each bin; each finite and not negative.
+ * @param const double *expected
+ *   The expected counts, in the same order; each finite and not negative, and together at most
+ *   DBL_MAX / 2.
+ * @param size_t bin_count
+ *   The number of bins, at least 1.
+ * @param double *statistic_out
+ *   Receives the statistic, from 0 up.
+ * @param size_t *pool_count_out
+ *   Receives the number of pools: a table of the chi-square distribution has the statistic at this
+ *   number less 1. It may be NULL.
+ *
+ * @return enum stats_status
+ *   STATS_OK, or why there is no statistic: what stats_pool_bins() and stats_chi_square() refuse.
+ */
+enum stats_status stats_chi_square_pooled(double least_expected, const double *observed, const double *expected, size_t bin_count, double *statistic_out, size_t *pool_count_out);
 
 /**
  * Adjust the p-values of several tests for their number, with Holm's procedure.
