@@ -21,7 +21,6 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <allocator_overlap.h>
-#include <allocator_size.h>
 #include <num.h>
 #include "../include/stats.h"
 #include "counts.h"
@@ -97,22 +96,6 @@ static void join_last_pool(double *expected, size_t last_pool, struct stats_pool
 }
 
 /**
- * Describe the pools of the bins, for allocator_are_apart().
- *
- * @param const struct stats_pools *pools
- *   The bins and their pools.
- * @param bool is_written
- *   Whether the function writes them.
- *
- * @return struct allocator_block
- *   The array.
- */
-static struct allocator_block block_of_pools(const struct stats_pools *pools, bool is_written) {
-  size_t size = allocator_size_multiply(pools->bin_count, sizeof(*pools->pool_of_bin));
-  return (struct allocator_block){.start = pools->pool_of_bin, .size = size, .is_written = is_written};
-}
-
-/**
  * Tell whether bins can be put together.
  *
  * @param double least_expected
@@ -129,7 +112,10 @@ static enum stats_status check_bins(double least_expected, const double *expecte
   if (expected == NULL || pools->pool_of_bin == NULL || pools->bin_count == 0) {
     return STATS_BAD_ARGUMENT;
   }
-  const struct allocator_block blocks[] = {allocator_written_doubles(expected, pools->bin_count), block_of_pools(pools, true)};
+  const struct allocator_block blocks[] = {
+    allocator_written_doubles(expected, pools->bin_count),
+    allocator_written_items(pools->pool_of_bin, pools->bin_count, sizeof(*pools->pool_of_bin)),
+  };
   if (!allocator_are_apart(blocks, sizeof(blocks) / sizeof(blocks[0]))) {
     return STATS_BAD_ARGUMENT;
   }
@@ -195,7 +181,7 @@ static bool can_pool_counts(const struct stats_pools *pools, const double *count
   }
   const struct allocator_block blocks[] = {
     allocator_read_doubles(counts, pools->bin_count),
-    block_of_pools(pools, false),
+    allocator_read_items(pools->pool_of_bin, pools->bin_count, sizeof(*pools->pool_of_bin)),
     allocator_written_doubles(pooled, pools->pool_count),
   };
   return allocator_are_apart(blocks, sizeof(blocks) / sizeof(blocks[0]));

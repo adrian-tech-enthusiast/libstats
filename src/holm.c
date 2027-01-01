@@ -24,7 +24,6 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <allocator_overlap.h>
-#include <allocator_size.h>
 #include <num.h>
 #include "../include/stats.h"
 #include "order.h"
@@ -105,9 +104,9 @@ static bool has_only_probabilities(const struct holm_family *family) {
 static bool are_arrays_apart(const struct holm_family *family, const double *adjusted, const size_t *order) {
   const struct allocator_block blocks[] = {
     allocator_read_doubles(family->p_values, family->count),
-    {.start = family->is_chosen, .size = allocator_size_multiply(family->count, sizeof(bool)), .is_written = false},
+    allocator_read_items(family->is_chosen, family->count, sizeof(*family->is_chosen)),
     allocator_written_doubles(adjusted, family->count),
-    {.start = order, .size = allocator_size_multiply(family->count, sizeof(size_t)), .is_written = true},
+    allocator_written_items(order, family->count, sizeof(*order)),
   };
   return allocator_are_apart(blocks, sizeof(blocks) / sizeof(blocks[0]));
 }

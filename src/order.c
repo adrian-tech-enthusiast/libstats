@@ -25,7 +25,6 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <allocator_overlap.h>
-#include <allocator_size.h>
 #include "../include/stats.h"
 #include "order.h"
 
@@ -138,7 +137,7 @@ static enum stats_status check_arrays(const double *values, const size_t *order,
   }
   const struct allocator_block blocks[] = {
     allocator_read_doubles(values, count),
-    {.start = order, .size = allocator_size_multiply(count, sizeof(*order)), .is_written = true},
+    allocator_written_items(order, count, sizeof(*order)),
   };
   if (!allocator_are_apart(blocks, sizeof(blocks) / sizeof(blocks[0]))) {
     return STATS_BAD_ARGUMENT;
