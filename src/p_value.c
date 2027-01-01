@@ -93,31 +93,52 @@ static size_t count_at_or_above(const double *simulated, size_t count, double ob
   return at_or_above;
 }
 
-/** {@inheritdoc} */
-double stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance) {
-  if (simulated == NULL && count > 0) {
-    return (double)NAN;
-  }
+/**
+ * Give the p-value of a test. The caller has checked the arguments.
+ *
+ * @param double observed
+ *   The observed value.
+ * @param const double *simulated
+ *   The simulated values. NULL stands for none, whatever the count is.
+ * @param size_t count
+ *   The number of simulated values.
+ * @param double tie_tolerance
+ *   How far a tie may be apart, as a part of the observed value.
+ *
+ * @return double
+ *   The p-value, or NaN for a test without one: when a value is NaN, or when the distance of a
+ *   tie doesn't fit in a double.
+ */
+static double compute_p_value(double observed, const double *simulated, size_t count, double tie_tolerance) {
+  size_t simulation_count = (simulated == NULL) ? 0 : count;
 
   // A simulation without a result is no evidence, and to count it as below the observed
   // value would make the p-value smaller.
-  if (isnan(observed) || num_has_nan(simulated, count)) {
-    return (double)NAN;
-  }
-  if (!num_is_finite_non_negative(tie_tolerance)) {
-    return (double)NAN;
-  }
   double largest_distance = tie_distance(observed, tie_tolerance);
-  if (!isfinite(largest_distance)) {
+  if (isnan(observed) || num_has_nan(simulated, simulation_count) || !isfinite(largest_distance)) {
     return (double)NAN;
   }
-  size_t at_or_above = count_at_or_above(simulated, count, observed, largest_distance);
+  size_t at_or_above = count_at_or_above(simulated, simulation_count, observed, largest_distance);
 
   // The observed value counts as one of the results, so the p-value is never 0
   // (Phipson and Smyth, 2010, section 4).
   double results_at_or_above = 1.0 + (double)at_or_above;
-  double results = 1.0 + (double)count;
+  double results = 1.0 + (double)simulation_count;
   return results_at_or_above / results;
+}
+
+/** {@inheritdoc} */
+enum stats_status stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance, double *p_value_out) {
+  if (p_value_out == NULL) {
+    return STATS_BAD_ARGUMENT;
+  }
+  *p_value_out = (double)NAN;
+  if ((simulated == NULL && count > 0) || !num_is_finite_non_negative(tie_tolerance)) {
+    return STATS_BAD_ARGUMENT;
+  }
+  double p_value = compute_p_value(observed, simulated, count, tie_tolerance);
+  *p_value_out = p_value;
+  return isnan(p_value) ? STATS_NOT_FINITE : STATS_OK;
 }
 
 /**
@@ -184,7 +205,7 @@ enum stats_status stats_monte_carlo_p_values(const double *observed, const struc
   }
   for (size_t i = 0; i < simulations->test_count; i++) {
     const double *simulated = simulated_values_of(simulations, i);
-    p_values_out[i] = stats_monte_carlo_p_value(observed[i], simulated, simulations->simulation_count, tie_tolerance);
+    p_values_out[i] = compute_p_value(observed[i], simulated, simulations->simulation_count, tie_tolerance);
   }
   return STATS_OK;
 }

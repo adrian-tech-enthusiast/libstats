@@ -178,6 +178,23 @@ static size_t count_walk(size_t smallest, size_t chosen_count, size_t largest) {
 }
 
 /**
+ * Give the number of combinations, without its status.
+ *
+ * @param size_t item_count
+ *   The number of items.
+ * @param size_t chosen_count
+ *   How many of them are chosen.
+ *
+ * @return size_t
+ *   The number. 0 when there is none.
+ */
+static size_t ways_to_choose(size_t item_count, size_t chosen_count) {
+  size_t combinations = 0;
+  enum stats_status status = stats_combinations(item_count, chosen_count, &combinations);
+  return (status == STATS_OK) ? combinations : 0;
+}
+
+/**
  * Check that the walks through some items have as many combinations as stats_combinations()
  * gives, for each number of chosen ones: with the numbers from 1, and with the places from 0.
  *
@@ -190,7 +207,7 @@ static size_t count_walk(size_t smallest, size_t chosen_count, size_t largest) {
 static int check_counts(size_t item_count) {
   size_t mismatches = 0;
   for (size_t k = 0; k <= item_count; k++) {
-    size_t expected = stats_combinations(item_count, k);
+    size_t expected = ways_to_choose(item_count, k);
     size_t numbers = count_walk(1, k, item_count);
     size_t places = count_walk(0, k, item_count - 1);
     mismatches += (numbers == expected && places == expected) ? 0 : 1;

@@ -246,7 +246,7 @@ static int check_order(const struct percentile_order_case *values) {
 }
 
 /**
- * Check one refused call: it says why, and leaves the result as it was.
+ * Check one refused call: it says why, and the result is NaN.
  *
  * @param double percent
  *   The percentile.
@@ -265,7 +265,8 @@ static int check_order(const struct percentile_order_case *values) {
 static int check_refused(double percent, const double *values, size_t count, enum stats_status expected, const char *name) {
   double percentile = UNTOUCHED;
   enum stats_status status = stats_percentile(percent, values, count, &percentile);
-  return unit_test_report("stats_percentile()", status == expected && percentile == UNTOUCHED, name);
+  bool is_nan = isnan(percentile);
+  return unit_test_report("stats_percentile()", status == expected && is_nan, name);
 }
 
 /**

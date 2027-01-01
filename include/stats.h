@@ -21,9 +21,12 @@
  * What holds for all functions:
  *
  * - They only calculate. They allocate no memory, keep nothing and print nothing.
- * - A function that has a status says with it how the call ended: stats_status_codes.h has every
- *   answer. One that gives a number says in its text which number stands for a refusal.
- * - When a call is refused, nothing is written.
+ * - Each one says how it ended: stats_status_codes.h has every answer. Only stats_pool_bins() gives
+ *   its number alone.
+ * - When a call is refused, an array stays as it is. A single number becomes NaN, and a count 0, so
+ *   that no program goes on with the number from before.
+ * - The status is the first thing to look at: fmax() and fmin() leave a NaN out, and then a refused
+ *   call looks like a result.
  * - A place for a result must not share a part with the arrays that are read, unless its text says
  *   so.
  *
@@ -48,15 +51,17 @@
  *   The number of items, n.
  * @param size_t chosen_count
  *   How many of them are chosen, k.
+ * @param size_t *combinations_out
+ *   Receives C(n, k). It is 1 for k = 0 and for k = n, and 0 when k is larger than n, because there
+ *   is no way then.
  *
- * @return size_t
- *   C(n, k); it is 1 for k = 0 and for k = n. 0 when k is larger than n, where there
- *   is no way, and when C(n, k) doesn't fit in a size_t. There is always a way when k is
- *   at most n, so a 0 means then that the number doesn't fit.
+ * @return enum stats_status
+ *   STATS_OK, or why there is no number: STATS_TOO_LARGE when it doesn't fit in a size_t, and
+ *   STATS_BAD_ARGUMENT without a place for it.
  *
  * @see https://en.wikipedia.org/wiki/Binomial_coefficient
  */
-size_t stats_combinations(size_t item_count, size_t chosen_count);
+enum stats_status stats_combinations(size_t item_count, size_t chosen_count, size_t *combinations_out);
 
 /**
  * What came of a step from one combination to the next.
@@ -114,7 +119,7 @@ enum stats_step stats_next_combination(size_t *combination, size_t chosen_count,
  * Formula: the sum of (O - E)^2 / E over the bins, with O the observed count of a bin
  * and E its expected one.
  *
- * - A bin with E = 0 adds 0 when O is 0 too. Otherwise the statistic is infinite, the
+ * - A bin with E = 0 adds 0 when O is 0 too. Otherwise the statistic is infinite, which is the
  *   limit of the formula.
  * - The statistic is infinite too when it doesn't fit in a double, or when the square
  *   of a difference O - E doesn't: that is from differences of about 1.3e154 on.
@@ -125,12 +130,15 @@ enum stats_step stats_next_combination(size_t *combination, size_t chosen_count,
  *   The observed counts, one for each bin; each finite and not negative.
  * @param const double *expected
  *   The expected counts, in the same order; each finite and not negative.
- * @param size_t count
- *   The number of bins.
+ * @param size_t bin_count
+ *   The number of bins, at least 1.
+ * @param double *statistic_out
+ *   Receives the statistic, from 0 up.
  *
- * @return double
- *   The statistic, from 0 up; 0 for a count of 0. NaN for a NULL array, and when any
- *   count is negative or not finite, also beside a bin with an infinite term.
+ * @return enum stats_status
+ *   STATS_OK, also for an infinite statistic, or why there is none. STATS_BAD_ARGUMENT for a NULL
+ *   argument, without a bin, and for a count that is negative. STATS_NOT_FINITE for a count that is
+ *   NaN or infinite.
  *
  * @see https://doi.org/10.1080/14786440009463897
  *   Pearson, K. (1900). On the criterion that a given system of deviations from the
@@ -138,7 +146,7 @@ enum stats_step stats_next_combination(size_t *combination, size_t chosen_count,
  *   reasonably supposed to have arisen from random sampling. The Philosophical
  *   Magazine, 50 (302), 157-175.
  */
-double stats_chi_square(const double *observed, const double *expected, size_t count);
+enum stats_status stats_chi_square(const double *observed, const double *expected, size_t bin_count, double *statistic_out);
 
 /**
  * Put neighboring bins together, until each pool of them expects enough for a chi-square test.
@@ -374,15 +382,16 @@ enum stats_status stats_poisson_binomial(const double *probabilities, size_t eve
  *   The simulated values. An infinity is a value like the others, and a NaN is refused:
  *   a simulation without a result is no evidence.
  * @param size_t count
- *   The number of simulated values.
+ *   The number of simulated values. With 0, the p-value is 1, and the array may be NULL.
  * @param double tie_tolerance
  *   The tolerance for a tie, such as 1e-9; not negative, and 0 for exact ties only.
+ * @param double *p_value_out
+ *   Receives the p-value, above 0 and at most 1.
  *
- * @return double
- *   The p-value, above 0 and at most 1; 1 for a count of 0. NaN for an observed or a
- *   simulated NaN, a NULL array, or a tolerance that is negative or not finite. For a
- *   finite observed value, NaN also when tie_tolerance * max(1, |observed|) doesn't fit
- *   in a double.
+ * @return enum stats_status
+ *   STATS_OK, or why there is no p-value. STATS_NOT_FINITE when the observed value or a simulated
+ *   one is NaN, and when the tolerance times a finite observed value doesn't fit in a double.
+ *   STATS_BAD_ARGUMENT for a NULL pointer, and for a tolerance that is negative, NaN or infinite.
  *
  * @see https://doi.org/10.2202/1544-6115.1585
  *   Phipson, B. and Smyth, G. K. (2010). Permutation P-values should never be zero:
@@ -393,7 +402,7 @@ enum stats_status stats_poisson_binomial(const double *probabilities, size_t eve
  *   Davison, A. C. and Hinkley, D. V. (1997). Bootstrap Methods and their Application.
  *   Cambridge University Press, chapter 4.
  */
-double stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance);
+enum stats_status stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance, double *p_value_out);
 
 /**
  * The simulated values of several tests in one array: first all values of test 0, then all of

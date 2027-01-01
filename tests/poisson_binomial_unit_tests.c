@@ -168,11 +168,12 @@ static int check_equal_events(double probability, const char *name) {
   }
   int wrong_count = 0;
   for (size_t k = 0; k <= EQUAL_COUNT; k++) {
-    size_t ways = stats_combinations(EQUAL_COUNT, k);
+    size_t ways = 0;
+    enum stats_status ways_status = stats_combinations(EQUAL_COUNT, k, &ways);
     double all_come = pow(probability, (double)k);
     double no_other = pow(1.0 - probability, (double)(EQUAL_COUNT - k));
     double expected = (double)ways * all_come * no_other;
-    if (!unit_test_is_close(chances[k], expected, expected * PART)) {
+    if (ways_status != STATS_OK || !unit_test_is_close(chances[k], expected, expected * PART)) {
       wrong_count++;
     }
   }

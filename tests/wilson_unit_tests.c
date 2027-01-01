@@ -265,22 +265,37 @@ static int check_every_number_of_successes(size_t trials) {
 }
 
 /**
- * Check the calls that are refused, and that they leave the interval as it was.
+ * Check a call that is refused: both ends are NaN then.
+ *
+ * @param size_t successes
+ *   The number of successes.
+ * @param size_t trials
+ *   The number of trials.
+ * @param const char *name
+ *   What is refused.
+ *
+ * @return int
+ *   0 when the check passed, otherwise 1.
+ */
+static int check_refused(size_t successes, size_t trials, const char *name) {
+  struct stats_interval interval = {.low = UNTOUCHED, .high = UNTOUCHED};
+  enum stats_status status = stats_wilson_interval(successes, trials, &interval);
+  bool is_low_nan = isnan(interval.low);
+  bool is_high_nan = isnan(interval.high);
+  return unit_test_report("stats_wilson_interval()", status == STATS_BAD_ARGUMENT && is_low_nan && is_high_nan, name);
+}
+
+/**
+ * Check the calls that are refused.
  *
  * @return int
  *   The number of failed checks.
  */
 static int check_refusals(void) {
-  struct stats_interval interval = {.low = UNTOUCHED, .high = UNTOUCHED};
-  enum stats_status no_trials = stats_wilson_interval(0, 0, &interval);
-  enum stats_status too_many = stats_wilson_interval(5, 3, &interval);
+  int failures = check_refused(0, 0, "no trials are refused");
+  failures += check_refused(5, 3, "more successes than trials are refused");
   enum stats_status no_place = stats_wilson_interval(1, 10, NULL);
-  bool is_untouched = (interval.low == UNTOUCHED && interval.high == UNTOUCHED);
-  int failures = unit_test_report("stats_wilson_interval()", no_trials == STATS_BAD_ARGUMENT, "no trials are refused");
-  failures += unit_test_report("stats_wilson_interval()", too_many == STATS_BAD_ARGUMENT, "more successes than trials are refused");
-  failures += unit_test_report("stats_wilson_interval()", no_place == STATS_BAD_ARGUMENT, "no place for the interval is refused");
-  failures += unit_test_report("stats_wilson_interval()", is_untouched, "a refused call writes nothing");
-  return failures;
+  return failures + unit_test_report("stats_wilson_interval()", no_place == STATS_BAD_ARGUMENT, "no place for the interval is refused");
 }
 
 /** {@inheritdoc} */

@@ -17,6 +17,11 @@ is still right, because `STATS_OK` is 0.
 | `const int *is_chosen` of `stats_holm_adjust_chosen()` | `const bool *is_chosen`, and the count comes last; the compiler reports each old call |
 | `stats_wilson_interval(successes, trials, &low, &high)` | `stats_wilson_interval(successes, trials, &interval)`, with `interval.low` and `interval.high` of a `struct stats_interval` |
 | `stats_poisson_binomial(p, count, most, chances)` | `stats_poisson_binomial(p, count, chances, most + 1)`: the last number is the length of the array |
+| `size_t ways = stats_combinations(n, k);`, and 0 when it doesn't fit | `stats_combinations(n, k, &ways)`, and `STATS_TOO_LARGE`; 0 only means that there is no way |
+| `double statistic = stats_chi_square(o, e, bins);`, and NaN for a wrong call | `stats_chi_square(o, e, bins, &statistic)`, and a status; the statistic is NaN too |
+| `stats_chi_square()` without a bin gave 0 | It gives `STATS_BAD_ARGUMENT`: a perfect fit of nothing hides a mistake |
+| `double p = stats_monte_carlo_p_value(x, simulated, count, tolerance);` | `stats_monte_carlo_p_value(x, simulated, count, tolerance, &p)`, and a status |
+| A refused percentile or interval left the variable as it was | It becomes NaN, so that nobody goes on with an earlier number |
 
 The library has two headers now. Install all of them.
 

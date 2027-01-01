@@ -38,6 +38,7 @@ enum stats_status stats_wilson_interval(size_t successes, size_t trials, struct 
   if (interval_out == NULL) {
     return STATS_BAD_ARGUMENT;
   }
+  *interval_out = (struct stats_interval){.low = (double)NAN, .high = (double)NAN};
   if (trials == 0 || successes > trials) {
     return STATS_BAD_ARGUMENT;
   }
