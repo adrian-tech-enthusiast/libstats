@@ -24,7 +24,6 @@
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
-#include <allocator_overlap.h>
 #include "../include/stats.h"
 
 /**
