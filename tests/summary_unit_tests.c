@@ -23,7 +23,6 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <test.h>
 #include "../include/stats.h"
 #include "summary_unit_tests.h"
@@ -117,30 +116,31 @@ static const struct summary_case summary_cases[] = {
  * @param double part
  *   How far it may be from that, as a part of it.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_number(const char *list_name, const char *number_name, double actual, double expected, double part) {
+static size_t check_number(const char *list_name, const char *number_name, double actual, double expected, double part) {
+  struct unit_test_tolerance tolerance = unit_test_within_part(part);
   char name[NAME_SIZE];
   snprintf(name, sizeof(name), "%s: the %s", list_name, number_name);
-  return unit_test_value(name, actual, expected, part * expected);
+  return unit_test_close_value(name, tolerance, actual, expected);
 }
 
 /**
  * Check the known lists.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_cases(void) {
-  int failures = 0;
+static size_t check_cases(void) {
+  size_t failures = 0;
   for (size_t i = 0; i < sizeof(summary_cases) / sizeof(summary_cases[0]); i++) {
     const struct summary_case *known = &summary_cases[i];
     struct stats_summary summary = {.count = 0};
     enum stats_status status = stats_summarize(known->values, known->count, &summary);
     double population_deviation = sqrt(known->population_variance);
     double sample_deviation = sqrt(known->sample_variance);
-    failures += unit_test_report(known->name, status == STATS_OK && summary.count == known->count, "the list is accepted");
+    failures += unit_test_report(known->name, "the list is accepted", status == STATS_OK && summary.count == known->count);
     failures += check_number(known->name, "mean", summary.mean, known->mean, 0.0);
     failures += check_number(known->name, "variance as a population", summary.population_variance, known->population_variance, PART);
     failures += check_number(known->name, "variance as a sample", summary.sample_variance, known->sample_variance, PART);
@@ -153,19 +153,19 @@ static int check_cases(void) {
 /**
  * Check what the rounding of the mean leaves.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_correction(void) {
+static size_t check_correction(void) {
   static const double exact[] = {1.0, 3.0};
   static const double rounded[] = {0x1.0p53, 0x1.0p53, 0x1.0p53, 0x1.0p53 + 2.0};
   struct stats_summary of_exact = {.mean_correction = NAN};
   struct stats_summary of_rounded = {.mean_correction = NAN};
   enum stats_status exact_status = stats_summarize(exact, 2, &of_exact);
   enum stats_status rounded_status = stats_summarize(rounded, 4, &of_rounded);
-  int failures = unit_test_report("stats_summarize()", exact_status == STATS_OK && rounded_status == STATS_OK, "both lists are accepted");
-  failures += unit_test_value("a mean that is exact leaves nothing", of_exact.mean_correction, 0.0, 0.0);
-  return failures + unit_test_value("a mean that is half too small leaves a half", of_rounded.mean_correction, 0.5, 0.0);
+  size_t failures = unit_test_report("stats_summarize()", "both lists are accepted", exact_status == STATS_OK && rounded_status == STATS_OK);
+  failures += unit_test_value("a mean that is exact leaves nothing", of_exact.mean_correction, 0.0);
+  return failures + unit_test_value("a mean that is half too small leaves a half", of_rounded.mean_correction, 0.5);
 }
 
 /**
@@ -178,10 +178,11 @@ static int check_correction(void) {
  * rounded again and again, so the mean of the second list is far beside its values. Its variance
  * is nearly 0, and the rounding alone would bring it below that.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_long_lists(void) {
+static size_t check_long_lists(void) {
+  struct unit_test_tolerance tolerance = unit_test_within(1e-30);
   static double values[LONG_COUNT];
   for (size_t i = 0; i < LONG_COUNT; i++) {
     values[i] = 0.3;
@@ -193,33 +194,33 @@ static int check_long_lists(void) {
   enum stats_status status = stats_summarize(values, LONG_COUNT, &nearly_equal);
   bool has_no_spread = (equal.population_variance == 0.0 && equal.population_deviation == 0.0);
   bool has_no_sample_spread = (equal.sample_variance == 0.0 && equal.sample_deviation == 0.0);
-  int failures = unit_test_report("many equal values", equal_status == STATS_OK && equal.mean == 0.3, "their mean is the value itself");
-  failures += unit_test_report("many equal values", has_no_spread && has_no_sample_spread, "they have no spread");
-  failures += unit_test_report("many values with a single other one", status == STATS_OK, "they are accepted");
-  failures += unit_test_value("many values with a single other one: the variance as a population", nearly_equal.population_variance, 0.0, 1e-30);
-  failures += unit_test_value("many values with a single other one: the variance as a sample", nearly_equal.sample_variance, 0.0, 1e-30);
+  size_t failures = unit_test_report("many equal values", "their mean is the value itself", equal_status == STATS_OK && equal.mean == 0.3);
+  failures += unit_test_report("many equal values", "they have no spread", has_no_spread && has_no_sample_spread);
+  failures += unit_test_report("many values with a single other one", "they are accepted", status == STATS_OK);
+  failures += unit_test_close_value("many values with a single other one: the variance as a population", tolerance, nearly_equal.population_variance, 0.0);
+  failures += unit_test_close_value("many values with a single other one: the variance as a sample", tolerance, nearly_equal.sample_variance, 0.0);
   bool is_below_zero = (nearly_equal.population_variance < 0.0 || nearly_equal.sample_variance < 0.0);
   bool is_nan = isnan(nearly_equal.population_deviation);
-  return failures + unit_test_report("many values with a single other one", !is_below_zero && !is_nan, "no variance is below 0, so each deviation is a number");
+  return failures + unit_test_report("many values with a single other one", "no variance is below 0, so each deviation is a number", !is_below_zero && !is_nan);
 }
 
 /**
  * Check a single value: it has no spread as a population, and no answer as a sample.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_single_value(void) {
+static size_t check_single_value(void) {
   static const double value[] = {-7.5};
   struct stats_summary summary = {.count = 0};
   enum stats_status status = stats_summarize(value, 1, &summary);
-  int failures = unit_test_report("a single value", status == STATS_OK && summary.count == 1, "it is accepted");
+  size_t failures = unit_test_report("a single value", "it is accepted", status == STATS_OK && summary.count == 1);
   failures += check_number("a single value", "mean", summary.mean, -7.5, 0.0);
   failures += check_number("a single value", "variance as a population", summary.population_variance, 0.0, 0.0);
   failures += check_number("a single value", "deviation as a population", summary.population_deviation, 0.0, 0.0);
   bool is_variance_nan = isnan(summary.sample_variance);
   bool is_deviation_nan = isnan(summary.sample_deviation);
-  return failures + unit_test_report("a single value", is_variance_nan && is_deviation_nan, "it says nothing about the spread as a sample");
+  return failures + unit_test_report("a single value", "it says nothing about the spread as a sample", is_variance_nan && is_deviation_nan);
 }
 
 /**
@@ -251,14 +252,14 @@ static bool are_same_summaries(const struct stats_summary *first, const struct s
  * last column are equal, and their sum doesn't fit in a double, so a function that looks at the
  * neighbors of a value in place of its column refuses them.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_columns(void) {
+static size_t check_columns(void) {
   static const double table[ROW_COUNT][COLUMN_COUNT] = {
     {1.0, 0.1, 1e308}, {2.0, 0.2, 1e308}, {4.0, 0.7, 1e308}, {8.0, 0.1, 1e308}, {16.0, 0.3, 1e308},
   };
-  int failures = 0;
+  size_t failures = 0;
   for (size_t column = 0; column < COLUMN_COUNT; column++) {
     double list[ROW_COUNT];
     for (size_t row = 0; row < ROW_COUNT; row++) {
@@ -272,7 +273,7 @@ static int check_columns(void) {
     bool are_same = are_same_summaries(&of_column, &of_list);
     char name[NAME_SIZE];
     snprintf(name, sizeof(name), "column %zu has the summary of the same values in a list", column);
-    failures += unit_test_report("stats_summarize_column()", column_status == STATS_OK && list_status == STATS_OK && are_same, name);
+    failures += unit_test_report("stats_summarize_column()", name, column_status == STATS_OK && list_status == STATS_OK && are_same);
   }
   return failures;
 }
@@ -299,13 +300,13 @@ static struct stats_summary earlier_summary(void) {
  * @param const struct stats_summary *summary
  *   The summary after the call.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_refused(const char *name, enum stats_status status, enum stats_status expected, const struct stats_summary *summary) {
+static size_t check_refused(const char *name, enum stats_status status, enum stats_status expected, const struct stats_summary *summary) {
   const struct stats_summary nothing = {.count = 0, .mean = NAN, .mean_correction = NAN, .population_variance = NAN, .population_deviation = NAN, .sample_variance = NAN, .sample_deviation = NAN};
   bool is_empty = are_same_summaries(summary, &nothing);
-  return unit_test_report(name, status == expected && is_empty, "it is refused, and each number is NaN");
+  return unit_test_report(name, "it is refused, and each number is NaN", status == expected && is_empty);
 }
 
 /**
@@ -320,10 +321,10 @@ static int check_refused(const char *name, enum stats_status status, enum stats_
  * @param const char *name
  *   What is refused.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_refused_list(const double *values, size_t count, enum stats_status expected, const char *name) {
+static size_t check_refused_list(const double *values, size_t count, enum stats_status expected, const char *name) {
   struct stats_summary summary = earlier_summary();
   enum stats_status status = stats_summarize(values, count, &summary);
   return check_refused(name, status, expected, &summary);
@@ -332,10 +333,10 @@ static int check_refused_list(const double *values, size_t count, enum stats_sta
 /**
  * Check the lists that are refused.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_refused_lists(void) {
+static size_t check_refused_lists(void) {
   static const double right[] = {1.0, 2.0};
   static const double no_number[] = {1.0, NAN};
   static const double single_nan[] = {NAN};
@@ -343,7 +344,7 @@ static int check_refused_lists(void) {
   static const double only_infinite[] = {INFINITY, INFINITY};
   static const double too_large[] = {DBL_MAX, DBL_MAX / 2.0};
   static const double too_far_apart[] = {-0x1.0p600, 0x1.0p600};
-  int failures = check_refused_list(NULL, 2, STATS_BAD_ARGUMENT, "no list");
+  size_t failures = check_refused_list(NULL, 2, STATS_BAD_ARGUMENT, "no list");
   failures += check_refused_list(right, 0, STATS_BAD_ARGUMENT, "a list without a value");
   failures += check_refused_list(no_number, 2, STATS_NOT_FINITE, "a list with a NaN");
   failures += check_refused_list(single_nan, 1, STATS_NOT_FINITE, "a single NaN");
@@ -352,7 +353,7 @@ static int check_refused_lists(void) {
   failures += check_refused_list(too_large, 2, STATS_NOT_FINITE, "values whose sum doesn't fit");
   failures += check_refused_list(too_far_apart, 2, STATS_NOT_FINITE, "values whose squares don't fit");
   enum stats_status without_place = stats_summarize(right, 2, NULL);
-  return failures + unit_test_report("stats_summarize()", without_place == STATS_BAD_ARGUMENT, "no place for the summary is refused");
+  return failures + unit_test_report("stats_summarize()", "no place for the summary is refused", without_place == STATS_BAD_ARGUMENT);
 }
 
 /**
@@ -365,10 +366,10 @@ static int check_refused_lists(void) {
  * @param const char *name
  *   What is refused.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_refused_column(const struct stats_column *column, enum stats_status expected, const char *name) {
+static size_t check_refused_column(const struct stats_column *column, enum stats_status expected, const char *name) {
   struct stats_summary summary = earlier_summary();
   enum stats_status status = stats_summarize_column(column, &summary);
   return check_refused(name, status, expected, &summary);
@@ -377,10 +378,10 @@ static int check_refused_column(const struct stats_column *column, enum stats_st
 /**
  * Check the columns that are refused.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_refused_columns(void) {
+static size_t check_refused_columns(void) {
   static const double table[] = {1.0, 2.0, 3.0, NAN};
   const struct stats_column right = {.values = table, .row_count = 2, .column_count = 2, .column = 0};
   const struct stats_column with_nan = {.values = table, .row_count = 2, .column_count = 2, .column = 1};
@@ -388,24 +389,24 @@ static int check_refused_columns(void) {
   const struct stats_column without_rows = {.values = table, .row_count = 0, .column_count = 2, .column = 0};
   const struct stats_column without_columns = {.values = table, .row_count = 2, .column_count = 0, .column = 0};
   const struct stats_column behind_last = {.values = table, .row_count = 2, .column_count = 2, .column = 2};
-  int failures = check_refused_column(NULL, STATS_BAD_ARGUMENT, "no column");
+  size_t failures = check_refused_column(NULL, STATS_BAD_ARGUMENT, "no column");
   failures += check_refused_column(&with_nan, STATS_NOT_FINITE, "a column with a NaN");
   failures += check_refused_column(&without_table, STATS_BAD_ARGUMENT, "a column without its table");
   failures += check_refused_column(&without_rows, STATS_BAD_ARGUMENT, "a column of a table without rows");
   failures += check_refused_column(&without_columns, STATS_BAD_ARGUMENT, "a column of a table without columns");
   failures += check_refused_column(&behind_last, STATS_BAD_ARGUMENT, "a column behind the last one");
   enum stats_status without_place = stats_summarize_column(&right, NULL);
-  return failures + unit_test_report("stats_summarize_column()", without_place == STATS_BAD_ARGUMENT, "no place for the summary is refused");
+  return failures + unit_test_report("stats_summarize_column()", "no place for the summary is refused", without_place == STATS_BAD_ARGUMENT);
 }
 
 /** {@inheritdoc} */
-int run_summary_unit_tests(void) {
-  int failures = check_cases();
+size_t run_summary_unit_tests(void) {
+  size_t failures = check_cases();
   failures += check_correction();
   failures += check_long_lists();
   failures += check_single_value();
   failures += check_columns();
   failures += check_refused_lists();
   failures += check_refused_columns();
-  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failures;
 }

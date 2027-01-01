@@ -21,7 +21,6 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <test.h>
 #include "../include/stats.h"
 #include "combinations_unit_tests.h"
@@ -133,18 +132,18 @@ static size_t ways_to_choose(size_t item_count, size_t chosen_count) {
 /**
  * Check every known answer.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_known_answers(void) {
-  int failures = 0;
+static size_t check_known_answers(void) {
+  size_t failures = 0;
   for (size_t i = 0; i < sizeof(combination_cases) / sizeof(combination_cases[0]); i++) {
     const struct combination_case *answer = &combination_cases[i];
     size_t combinations = UNTOUCHED;
     enum stats_status status = stats_combinations(answer->item_count, answer->chosen_count, &combinations);
     char name[NAME_SIZE];
     snprintf(name, sizeof(name), "C(%zu, %zu) is %zu (%zu)", answer->item_count, answer->chosen_count, answer->expected, combinations);
-    failures += unit_test_report("stats_combinations()", status == answer->status && combinations == answer->expected, name);
+    failures += unit_test_report("stats_combinations()", name, status == answer->status && combinations == answer->expected);
   }
   return failures;
 }
@@ -156,10 +155,10 @@ static int check_known_answers(void) {
  * @param size_t item_count
  *   The row, n.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_sums_of_row(size_t item_count) {
+static size_t check_sums_of_row(size_t item_count) {
   size_t mismatches = 0;
   for (size_t k = 1; k < item_count; k++) {
     size_t combinations = ways_to_choose(item_count, k);
@@ -169,7 +168,7 @@ static int check_sums_of_row(size_t item_count) {
   }
   char name[NAME_SIZE];
   snprintf(name, sizeof(name), "row %zu has the sums of the row above it (%zu mismatches)", item_count, mismatches);
-  return unit_test_report("stats_combinations()", mismatches == 0, name);
+  return unit_test_report("stats_combinations()", name, mismatches == 0);
 }
 
 /**
@@ -179,10 +178,10 @@ static int check_sums_of_row(size_t item_count) {
  * @param size_t item_count
  *   The row, n.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_mirrored_row(size_t item_count) {
+static size_t check_mirrored_row(size_t item_count) {
   size_t mismatches = 0;
   for (size_t k = 0; k <= item_count; k++) {
     size_t combinations = ways_to_choose(item_count, k);
@@ -191,27 +190,27 @@ static int check_mirrored_row(size_t item_count) {
   }
   char name[NAME_SIZE];
   snprintf(name, sizeof(name), "row %zu reads the same from both ends (%zu mismatches)", item_count, mismatches);
-  return unit_test_report("stats_combinations()", mismatches == 0, name);
+  return unit_test_report("stats_combinations()", name, mismatches == 0);
 }
 
 /**
  * Check a call without a place for the number.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_missing_place(void) {
+static size_t check_missing_place(void) {
   enum stats_status status = stats_combinations(5, 2, NULL);
-  return unit_test_report("stats_combinations()", status == STATS_BAD_ARGUMENT, "no place for the number is refused");
+  return unit_test_report("stats_combinations()", "no place for the number is refused", status == STATS_BAD_ARGUMENT);
 }
 
 /** {@inheritdoc} */
-int run_combinations_unit_tests(void) {
-  int failures = check_known_answers();
+size_t run_combinations_unit_tests(void) {
+  size_t failures = check_known_answers();
   for (size_t row = 1; row <= LAST_ROW; row++) {
     failures += check_sums_of_row(row);
     failures += check_mirrored_row(row);
   }
   failures += check_missing_place();
-  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failures;
 }

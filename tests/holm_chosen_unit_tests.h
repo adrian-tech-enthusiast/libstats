@@ -21,12 +21,14 @@
 #ifndef HOLM_CHOSEN_UNIT_TESTS_H
 #define HOLM_CHOSEN_UNIT_TESTS_H
 
+#include <stddef.h>
+
 /**
  * Run the unit tests of stats_holm_adjust_chosen().
  *
- * @return int
- *   EXIT_SUCCESS when every check passed, otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failed checks.
  */
-int run_holm_chosen_unit_tests(void);
+size_t run_holm_chosen_unit_tests(void);
 
 #endif // HOLM_CHOSEN_UNIT_TESTS_H

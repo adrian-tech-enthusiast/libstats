@@ -24,7 +24,6 @@
 #include <math.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <test.h>
 #include "../include/stats.h"
 #include "chi_square_unit_tests.h"
@@ -125,19 +124,19 @@ static const struct chi_square_case chi_square_cases[] = {
 /**
  * Check the statistic of every case.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_cases(void) {
-  int failures = 0;
+static size_t check_cases(void) {
+  size_t failures = 0;
   for (size_t i = 0; i < sizeof(chi_square_cases) / sizeof(chi_square_cases[0]); i++) {
     const struct chi_square_case *bins = &chi_square_cases[i];
     double statistic = UNTOUCHED;
     enum stats_status status = stats_chi_square(bins->observed, bins->expected, bins->count, &statistic);
     char name[NAME_SIZE];
     snprintf(name, sizeof(name), "stats_chi_square(): %s", bins->name);
-    failures += unit_test_value(name, statistic, bins->statistic, 0.0);
-    failures += unit_test_report(name, status == bins->status, "the status");
+    failures += unit_test_value(name, statistic, bins->statistic);
+    failures += unit_test_report(name, "the status", status == bins->status);
   }
   return failures;
 }
@@ -145,27 +144,27 @@ static int check_cases(void) {
 /**
  * Check the calls without an array or without a place for the statistic.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_missing_arrays(void) {
+static size_t check_missing_arrays(void) {
   const double counts[] = {1.0, 2.0};
   double without_observed = UNTOUCHED;
   double without_expected = UNTOUCHED;
   enum stats_status observed_status = stats_chi_square(NULL, counts, 2, &without_observed);
   enum stats_status expected_status = stats_chi_square(counts, NULL, 2, &without_expected);
   enum stats_status place_status = stats_chi_square(counts, counts, 2, NULL);
-  int failures = unit_test_value("stats_chi_square(): no observed counts", without_observed, NAN, 0.0);
-  failures += unit_test_value("stats_chi_square(): no expected counts", without_expected, NAN, 0.0);
-  failures += unit_test_report("stats_chi_square()", observed_status == STATS_BAD_ARGUMENT, "no observed counts are refused");
-  failures += unit_test_report("stats_chi_square()", expected_status == STATS_BAD_ARGUMENT, "no expected counts are refused");
-  failures += unit_test_report("stats_chi_square()", place_status == STATS_BAD_ARGUMENT, "no place for the statistic is refused");
+  size_t failures = unit_test_value("stats_chi_square(): no observed counts", without_observed, NAN);
+  failures += unit_test_value("stats_chi_square(): no expected counts", without_expected, NAN);
+  failures += unit_test_report("stats_chi_square()", "no observed counts are refused", observed_status == STATS_BAD_ARGUMENT);
+  failures += unit_test_report("stats_chi_square()", "no expected counts are refused", expected_status == STATS_BAD_ARGUMENT);
+  failures += unit_test_report("stats_chi_square()", "no place for the statistic is refused", place_status == STATS_BAD_ARGUMENT);
   return failures;
 }
 
 /** {@inheritdoc} */
-int run_chi_square_unit_tests(void) {
-  int failures = check_cases();
+size_t run_chi_square_unit_tests(void) {
+  size_t failures = check_cases();
   failures += check_missing_arrays();
-  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failures;
 }

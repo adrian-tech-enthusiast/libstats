@@ -25,7 +25,6 @@
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
-#include <stdlib.h>
 #include <test.h>
 #include "../include/stats.h"
 #include "p_value_unit_tests.h"
@@ -129,30 +128,30 @@ static const struct p_value_answer p_value_answers[] = {
  * @param const char *name
  *   What is refused.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_refused(double observed, const double *simulated, size_t count, double tie_tolerance, enum stats_status expected, const char *name) {
+static size_t check_refused(double observed, const double *simulated, size_t count, double tie_tolerance, enum stats_status expected, const char *name) {
   double p_value = UNTOUCHED;
   enum stats_status status = stats_monte_carlo_p_value(observed, simulated, count, tie_tolerance, &p_value);
   bool is_nan = isnan(p_value);
-  return unit_test_report(name, status == expected && is_nan, "it is refused, and the p-value is NaN");
+  return unit_test_report(name, "it is refused, and the p-value is NaN", status == expected && is_nan);
 }
 
 /**
  * Check every known answer.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_known_answers(void) {
-  int failures = 0;
+static size_t check_known_answers(void) {
+  size_t failures = 0;
   for (size_t i = 0; i < sizeof(p_value_answers) / sizeof(p_value_answers[0]); i++) {
     const struct p_value_answer *answer = &p_value_answers[i];
     double p_value = UNTOUCHED;
     enum stats_status status = stats_monte_carlo_p_value(answer->observed, answer->simulated, SIMULATED_COUNT, answer->tie_tolerance, &p_value);
-    failures += unit_test_report(answer->name, status == STATS_OK, "it has a p-value");
-    failures += unit_test_value(answer->name, p_value, answer->expected, 0.0);
+    failures += unit_test_report(answer->name, "it has a p-value", status == STATS_OK);
+    failures += unit_test_value(answer->name, p_value, answer->expected);
   }
   return failures;
 }
@@ -161,18 +160,18 @@ static int check_known_answers(void) {
  * Check calls without a simulated value: the p-value is 1, but a wrong observed value or
  * tolerance is refused as in every other call.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_no_simulations(void) {
+static size_t check_no_simulations(void) {
   static const double simulated[] = {1.0};
   double with_array = UNTOUCHED;
   double without_array = UNTOUCHED;
   enum stats_status array_status = stats_monte_carlo_p_value(9.0, simulated, 0, 0.0, &with_array);
   enum stats_status status = stats_monte_carlo_p_value(9.0, NULL, 0, 0.0, &without_array);
-  int failures = unit_test_report("no simulations", array_status == STATS_OK && status == STATS_OK, "they are accepted");
-  failures += unit_test_value("no simulations give 1", with_array, 1.0, 0.0);
-  failures += unit_test_value("no simulations give 1, also without an array", without_array, 1.0, 0.0);
+  size_t failures = unit_test_report("no simulations", "they are accepted", array_status == STATS_OK && status == STATS_OK);
+  failures += unit_test_value("no simulations give 1", with_array, 1.0);
+  failures += unit_test_value("no simulations give 1, also without an array", without_array, 1.0);
   failures += check_refused(NAN, NULL, 0, 0.0, STATS_NOT_FINITE, "an observed NaN without simulations");
   failures += check_refused(1.0, NULL, 0, -TOLERANCE, STATS_BAD_ARGUMENT, "a negative tolerance without simulations");
   return failures;
@@ -181,14 +180,14 @@ static int check_no_simulations(void) {
 /**
  * Check every call that must give NaN.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_refusals(void) {
+static size_t check_refusals(void) {
   static const double simulated[SIMULATED_COUNT] = {1.0, 2.0, 3.0};
   static const double first_failed[SIMULATED_COUNT] = {NAN, 2.0, 3.0};
   static const double last_failed[SIMULATED_COUNT] = {1.0, 2.0, NAN};
-  int failures = check_refused(NAN, simulated, SIMULATED_COUNT, 0.0, STATS_NOT_FINITE, "an observed NaN");
+  size_t failures = check_refused(NAN, simulated, SIMULATED_COUNT, 0.0, STATS_NOT_FINITE, "an observed NaN");
   failures += check_refused(1.0, first_failed, SIMULATED_COUNT, 0.0, STATS_NOT_FINITE, "a simulated NaN at the first place");
   failures += check_refused(1.0, last_failed, SIMULATED_COUNT, 0.0, STATS_NOT_FINITE, "a simulated NaN at the last place");
   failures += check_refused(INFINITY, last_failed, SIMULATED_COUNT, 0.0, STATS_NOT_FINITE, "a simulated NaN beside an infinite observed value");
@@ -198,13 +197,13 @@ static int check_refusals(void) {
   failures += check_refused(1.0, simulated, SIMULATED_COUNT, INFINITY, STATS_BAD_ARGUMENT, "an infinite tolerance");
   failures += check_refused(2.0, simulated, SIMULATED_COUNT, DBL_MAX, STATS_NOT_FINITE, "a tolerance that is too large for the observed value");
   enum stats_status without_place = stats_monte_carlo_p_value(1.0, simulated, SIMULATED_COUNT, 0.0, NULL);
-  return failures + unit_test_report("no place for the p-value", without_place == STATS_BAD_ARGUMENT, "it is refused");
+  return failures + unit_test_report("no place for the p-value", "it is refused", without_place == STATS_BAD_ARGUMENT);
 }
 
 /** {@inheritdoc} */
-int run_p_value_unit_tests(void) {
-  int failures = check_known_answers();
+size_t run_p_value_unit_tests(void) {
+  size_t failures = check_known_answers();
   failures += check_no_simulations();
   failures += check_refusals();
-  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failures;
 }

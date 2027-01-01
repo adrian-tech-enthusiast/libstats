@@ -24,7 +24,6 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <test.h>
 #include "../include/stats.h"
@@ -100,11 +99,11 @@ static const struct order_case order_cases[] = {
 /**
  * Check the known orders.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_cases(void) {
-  int failures = 0;
+static size_t check_cases(void) {
+  size_t failures = 0;
   for (size_t i = 0; i < sizeof(order_cases) / sizeof(order_cases[0]); i++) {
     const struct order_case *known = &order_cases[i];
     size_t from_largest[VALUE_COUNT];
@@ -113,8 +112,8 @@ static int check_cases(void) {
     enum stats_status smallest_status = stats_order_from_smallest(known->values, from_smallest, VALUE_COUNT);
     int largest_difference = memcmp(from_largest, known->from_largest, sizeof(from_largest));
     int smallest_difference = memcmp(from_smallest, known->from_smallest, sizeof(from_smallest));
-    failures += unit_test_report("stats_order_from_largest()", largest_status == STATS_OK && largest_difference == 0, known->name);
-    failures += unit_test_report("stats_order_from_smallest()", smallest_status == STATS_OK && smallest_difference == 0, known->name);
+    failures += unit_test_report("stats_order_from_largest()", known->name, largest_status == STATS_OK && largest_difference == 0);
+    failures += unit_test_report("stats_order_from_smallest()", known->name, smallest_status == STATS_OK && smallest_difference == 0);
   }
   return failures;
 }
@@ -194,10 +193,10 @@ static bool are_both_right(const double *values, size_t count) {
  * @param size_t kind_count
  *   How many different values there are.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_against_simple_way(size_t kind_count) {
+static size_t check_against_simple_way(size_t kind_count) {
   size_t mismatches = 0;
   for (size_t count = 1; count <= MOST_VALUES; count++) {
     double values[MOST_VALUES];
@@ -209,7 +208,7 @@ static int check_against_simple_way(size_t kind_count) {
   }
   char name[NAME_SIZE];
   snprintf(name, sizeof(name), "%zu different values come as in the simplest way (%zu mismatches)", kind_count, mismatches);
-  return unit_test_report("the order of values", mismatches == 0, name);
+  return unit_test_report("the order of values", name, mismatches == 0);
 }
 
 /**
@@ -236,10 +235,10 @@ typedef enum stats_status (*order_function)(const double *values, size_t *order_
  * @param const char *subject
  *   Its name.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_overlap(order_function write_order, const char *subject) {
+static size_t check_overlap(order_function write_order, const char *subject) {
   _Static_assert(sizeof(size_t) == sizeof(double), "the block needs a size_t as large as a double");
   static const double values[SHARED_COUNT] = {2.0, 3.0, 1.0};
   size_t wrong_count = 0;
@@ -253,7 +252,7 @@ static int check_overlap(order_function write_order, const char *subject) {
     bool is_right = (status == (is_apart ? STATS_OK : STATS_BAD_ARGUMENT) && are_same);
     wrong_count += is_right ? 0 : 1;
   }
-  return unit_test_report(subject, wrong_count == 0, "an order is refused exactly when it overlaps the values");
+  return unit_test_report(subject, "an order is refused exactly when it overlaps the values", wrong_count == 0);
 }
 
 /**
@@ -270,14 +269,14 @@ static int check_overlap(order_function write_order, const char *subject) {
  * @param const char *name
  *   What is refused.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_refused(order_function write_order, const double *values, size_t count, enum stats_status expected, const char *name) {
+static size_t check_refused(order_function write_order, const double *values, size_t count, enum stats_status expected, const char *name) {
   size_t order[] = {UNTOUCHED, UNTOUCHED, UNTOUCHED};
   enum stats_status status = write_order(values, order, count);
   bool is_untouched = (order[0] == UNTOUCHED && order[1] == UNTOUCHED && order[2] == UNTOUCHED);
-  return unit_test_report("the order of values", status == expected && is_untouched, name);
+  return unit_test_report("the order of values", name, status == expected && is_untouched);
 }
 
 /**
@@ -288,28 +287,28 @@ static int check_refused(order_function write_order, const double *values, size_
  * @param const char *subject
  *   Its name.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_refusals(order_function write_order, const char *subject) {
+static size_t check_refusals(order_function write_order, const char *subject) {
   static const double right[] = {1.0, 2.0, 3.0};
   static const double no_number[] = {1.0, 2.0, NAN};
   char name[NAME_SIZE];
   snprintf(name, sizeof(name), "%s refuses a value that is NaN", subject);
-  int failures = check_refused(write_order, no_number, 3, STATS_NOT_FINITE, name);
+  size_t failures = check_refused(write_order, no_number, 3, STATS_NOT_FINITE, name);
   snprintf(name, sizeof(name), "%s refuses a call without the values", subject);
   failures += check_refused(write_order, NULL, 3, STATS_BAD_ARGUMENT, name);
   snprintf(name, sizeof(name), "%s refuses more values than a size_t has bytes for", subject);
   failures += check_refused(write_order, right, SIZE_MAX / 8 + 2, STATS_BAD_ARGUMENT, name);
   enum stats_status without_place = write_order(right, NULL, 3);
   enum stats_status without_values = write_order(NULL, NULL, 0);
-  failures += unit_test_report(subject, without_place == STATS_BAD_ARGUMENT, "no place for the order is refused");
-  return failures + unit_test_report(subject, without_values == STATS_OK, "no values are accepted, also without the arrays");
+  failures += unit_test_report(subject, "no place for the order is refused", without_place == STATS_BAD_ARGUMENT);
+  return failures + unit_test_report(subject, "no values are accepted, also without the arrays", without_values == STATS_OK);
 }
 
 /** {@inheritdoc} */
-int run_order_unit_tests(void) {
-  int failures = check_cases();
+size_t run_order_unit_tests(void) {
+  size_t failures = check_cases();
   failures += check_against_simple_way(1);
   failures += check_against_simple_way(2);
   failures += check_against_simple_way(7);
@@ -319,5 +318,5 @@ int run_order_unit_tests(void) {
   failures += check_overlap(stats_order_from_smallest, "stats_order_from_smallest()");
   failures += check_refusals(stats_order_from_largest, "stats_order_from_largest()");
   failures += check_refusals(stats_order_from_smallest, "stats_order_from_smallest()");
-  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failures;
 }

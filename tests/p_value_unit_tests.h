@@ -21,12 +21,14 @@
 #ifndef P_VALUE_UNIT_TESTS_H
 #define P_VALUE_UNIT_TESTS_H
 
+#include <stddef.h>
+
 /**
  * Run the unit tests of stats_monte_carlo_p_value().
  *
- * @return int
- *   EXIT_SUCCESS when every check passed, otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failed checks.
  */
-int run_p_value_unit_tests(void);
+size_t run_p_value_unit_tests(void);
 
 #endif // P_VALUE_UNIT_TESTS_H

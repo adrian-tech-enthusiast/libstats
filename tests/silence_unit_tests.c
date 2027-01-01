@@ -22,16 +22,11 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <stdlib.h>
 #include <test.h>
+#include <test_surroundings.h>
 #include "../include/stats.h"
 #include "../include/stats_periodogram.h"
 #include "silence_unit_tests.h"
-
-/**
- * The room for what the functions print: enough to see that there is something.
- */
-#define PRINTED_SIZE 256
 
 /**
  * Make a call that each function refuses.
@@ -76,16 +71,20 @@ static bool are_all_refused(void) {
   return are_refused;
 }
 
+/**
+ * Make these calls, for unit_test_error_text().
+ *
+ * @param void *context
+ *   A bool, which receives whether all of them are refused.
+ */
+static void refuse_all(void *context) {
+  bool *are_refused = context;
+  *are_refused = are_all_refused();
+}
+
 /** {@inheritdoc} */
-int run_silence_unit_tests(void) {
-  if (unit_test_keep_errors("build") != 0) {
-    (void)unit_test_report("the standard error", 0, "it can be kept in a file, which needs a folder build where the tests run");
-    return EXIT_FAILURE;
-  }
-  bool are_refused = are_all_refused();
-  char printed[PRINTED_SIZE];
-  long length = unit_test_take_errors(printed, sizeof(printed));
-  int failures = unit_test_report("a call that each function refuses", are_refused, "all of them are refused");
-  failures += unit_test_report("the standard error after the refused calls", length == 0, "it is empty");
-  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+size_t run_silence_unit_tests(void) {
+  bool are_refused = false;
+  size_t failures = unit_test_error_text("the standard error after the refused calls: it is empty", "", refuse_all, &are_refused);
+  return failures + unit_test_report("a call that each function refuses", "all of them are refused", are_refused);
 }

@@ -21,12 +21,14 @@
 #ifndef SUMMARY_UNIT_TESTS_H
 #define SUMMARY_UNIT_TESTS_H
 
+#include <stddef.h>
+
 /**
  * Run the unit tests of stats_summarize() and stats_summarize_column().
  *
- * @return int
- *   EXIT_SUCCESS when every check passed, otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failed checks.
  */
-int run_summary_unit_tests(void);
+size_t run_summary_unit_tests(void);
 
 #endif // SUMMARY_UNIT_TESTS_H

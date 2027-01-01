@@ -23,7 +23,6 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <test.h>
 #include "../include/stats.h"
@@ -116,10 +115,10 @@ static const struct chosen_case chosen_cases[] = {
  * @param const size_t *order
  *   The order, with 77 at each place before the call.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_order(const char *name, const struct chosen_case *family, const size_t *order) {
+static size_t check_order(const char *name, const struct chosen_case *family, const size_t *order) {
   size_t chosen_count = 0;
   bool is_right = true;
   for (size_t i = 0; i < TEST_COUNT; i++) {
@@ -138,17 +137,17 @@ static int check_order(const char *name, const struct chosen_case *family, const
     double larger = family->p_values[order[i]];
     is_right = (smaller < larger || (smaller == larger && order[i - 1] < order[i]));
   }
-  return unit_test_report(name, is_right, "the chosen tests are in the order of their p-values");
+  return unit_test_report(name, "the chosen tests are in the order of their p-values", is_right);
 }
 
 /**
  * Check every case of the table.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_cases(void) {
-  int failures = 0;
+static size_t check_cases(void) {
+  size_t failures = 0;
   for (size_t i = 0; i < sizeof(chosen_cases) / sizeof(chosen_cases[0]); i++) {
     const struct chosen_case *family = &chosen_cases[i];
     double adjusted[TEST_COUNT] = {UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED};
@@ -156,8 +155,8 @@ static int check_cases(void) {
     enum stats_status status = stats_holm_adjust_chosen(family->p_values, family->is_chosen, adjusted, order, TEST_COUNT);
     char name[NAME_SIZE];
     snprintf(name, sizeof(name), "stats_holm_adjust_chosen(), %s", family->name);
-    failures += unit_test_report(name, status == STATS_OK, "it is accepted");
-    failures += unit_test_array(name, adjusted, family->adjusted, TEST_COUNT, 0.0);
+    failures += unit_test_report(name, "it is accepted", status == STATS_OK);
+    failures += unit_test_array(name, adjusted, family->adjusted, TEST_COUNT);
     failures += check_order(name, family, order);
   }
   return failures;
@@ -226,10 +225,10 @@ static bool is_same_as_collected(unsigned int choice) {
 /**
  * Compare every choice of 8 tests with the same tests collected.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_every_choice(void) {
+static size_t check_every_choice(void) {
   size_t mismatches = 0;
   for (unsigned int choice = 0; choice < CHOICE_COUNT; choice++) {
     bool is_same = is_same_as_collected(choice);
@@ -237,7 +236,7 @@ static int check_every_choice(void) {
   }
   char name[NAME_SIZE];
   snprintf(name, sizeof(name), "every choice of 8 tests gives what these tests give alone (%zu mismatches)", mismatches);
-  return unit_test_report("stats_holm_adjust_chosen()", mismatches == 0, name);
+  return unit_test_report("stats_holm_adjust_chosen()", name, mismatches == 0);
 }
 
 /**
@@ -248,10 +247,10 @@ static int check_every_choice(void) {
  * @param double p_value
  *   The p-value of the last test; the one of the first test is right.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_refused_p_value(const char *name, double p_value) {
+static size_t check_refused_p_value(const char *name, double p_value) {
   static const bool is_chosen[] = {true, false, true};
   const double p_values[] = {0.25, 0.25, p_value};
   double adjusted[] = {UNTOUCHED, UNTOUCHED, UNTOUCHED};
@@ -259,17 +258,17 @@ static int check_refused_p_value(const char *name, double p_value) {
   enum stats_status status = stats_holm_adjust_chosen(p_values, is_chosen, adjusted, order, 3);
   bool is_untouched = (adjusted[0] == UNTOUCHED && adjusted[1] == UNTOUCHED && adjusted[2] == UNTOUCHED);
   bool is_order_untouched = (order[0] == 7 && order[1] == 7 && order[2] == 7);
-  return unit_test_report("stats_holm_adjust_chosen()", status == STATS_NO_PROBABILITY && is_untouched && is_order_untouched, name);
+  return unit_test_report("stats_holm_adjust_chosen()", name, status == STATS_NO_PROBABILITY && is_untouched && is_order_untouched);
 }
 
 /**
  * Check a NULL for each array: with a test, it is refused, also when that test isn't chosen.
  * Without a test, there is nothing to do.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_missing_arrays(void) {
+static size_t check_missing_arrays(void) {
   double p_value = 0.25;
   bool is_chosen = true;
   bool is_left_out = false;
@@ -281,13 +280,13 @@ static int check_missing_arrays(void) {
   enum stats_status without_order = stats_holm_adjust_chosen(&p_value, &is_chosen, &adjusted, NULL, 1);
   enum stats_status without_need = stats_holm_adjust_chosen(NULL, &is_left_out, &adjusted, &order, 1);
   enum stats_status without_tests = stats_holm_adjust_chosen(NULL, NULL, NULL, NULL, 0);
-  int failures = unit_test_report("stats_holm_adjust_chosen()", without_input == STATS_BAD_ARGUMENT, "no p-values are refused");
-  failures += unit_test_report("stats_holm_adjust_chosen()", without_choice == STATS_BAD_ARGUMENT, "no choice is refused, and isn't taken for all tests");
-  failures += unit_test_report("stats_holm_adjust_chosen()", without_output == STATS_BAD_ARGUMENT, "no place for the result is refused");
-  failures += unit_test_report("stats_holm_adjust_chosen()", without_order == STATS_BAD_ARGUMENT, "no place for the order is refused");
-  failures += unit_test_report("stats_holm_adjust_chosen()", without_need == STATS_BAD_ARGUMENT, "no p-values are refused, also when no test is chosen");
-  failures += unit_test_report("stats_holm_adjust_chosen()", adjusted == UNTOUCHED && order == 7, "a refused NULL writes nothing");
-  failures += unit_test_report("stats_holm_adjust_chosen()", without_tests == STATS_OK, "no arrays and no tests are accepted");
+  size_t failures = unit_test_report("stats_holm_adjust_chosen()", "no p-values are refused", without_input == STATS_BAD_ARGUMENT);
+  failures += unit_test_report("stats_holm_adjust_chosen()", "no choice is refused, and isn't taken for all tests", without_choice == STATS_BAD_ARGUMENT);
+  failures += unit_test_report("stats_holm_adjust_chosen()", "no place for the result is refused", without_output == STATS_BAD_ARGUMENT);
+  failures += unit_test_report("stats_holm_adjust_chosen()", "no place for the order is refused", without_order == STATS_BAD_ARGUMENT);
+  failures += unit_test_report("stats_holm_adjust_chosen()", "no p-values are refused, also when no test is chosen", without_need == STATS_BAD_ARGUMENT);
+  failures += unit_test_report("stats_holm_adjust_chosen()", "a refused NULL writes nothing", adjusted == UNTOUCHED && order == 7);
+  failures += unit_test_report("stats_holm_adjust_chosen()", "no arrays and no tests are accepted", without_tests == STATS_OK);
   return failures;
 }
 
@@ -330,26 +329,26 @@ static bool is_place_of_results_right(size_t start) {
  * Check results at each place around the choice: right in front of it, over it, and right behind
  * it.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_places_of_results(void) {
+static size_t check_places_of_results(void) {
   int wrong_count = 0;
   for (size_t start = 0; start + COMPARED_COUNT <= BLOCK_COUNT; start++) {
     if (!is_place_of_results_right(start)) {
       wrong_count++;
     }
   }
-  return unit_test_report("stats_holm_adjust_chosen()", wrong_count == 0, "an output is refused exactly when it overlaps the choice");
+  return unit_test_report("stats_holm_adjust_chosen()", "an output is refused exactly when it overlaps the choice", wrong_count == 0);
 }
 
 /**
  * Check that the output must not overlap an input.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_overlap(void) {
+static size_t check_overlap(void) {
   static const bool is_chosen[] = {true, true};
   static const double p_values[] = {0.25, 0.25};
   double values[] = {0.25, 0.25, UNTOUCHED};
@@ -364,11 +363,11 @@ static int check_overlap(void) {
   enum stats_status over_choice = stats_holm_adjust_chosen(p_values, choice_in_results, results, order, 2);
   bool is_untouched = (values[0] == 0.25 && values[1] == 0.25 && values[2] == UNTOUCHED);
   bool is_order_untouched = (order[0] == 7 && order[1] == 7);
-  int failures = unit_test_report("stats_holm_adjust_chosen()", same == STATS_BAD_ARGUMENT, "one array for the p-values and the output is refused");
-  failures += unit_test_report("stats_holm_adjust_chosen()", behind == STATS_BAD_ARGUMENT, "an output that starts inside the p-values is refused");
-  failures += unit_test_report("stats_holm_adjust_chosen()", is_untouched && is_order_untouched, "a refused overlap with the p-values writes nothing");
-  failures += unit_test_report("stats_holm_adjust_chosen()", over_choice == STATS_BAD_ARGUMENT, "an output over the choice is refused");
-  failures += unit_test_report("stats_holm_adjust_chosen()", results[0] == UNTOUCHED && results[1] == UNTOUCHED, "a refused overlap with the choice writes nothing");
+  size_t failures = unit_test_report("stats_holm_adjust_chosen()", "one array for the p-values and the output is refused", same == STATS_BAD_ARGUMENT);
+  failures += unit_test_report("stats_holm_adjust_chosen()", "an output that starts inside the p-values is refused", behind == STATS_BAD_ARGUMENT);
+  failures += unit_test_report("stats_holm_adjust_chosen()", "a refused overlap with the p-values writes nothing", is_untouched && is_order_untouched);
+  failures += unit_test_report("stats_holm_adjust_chosen()", "an output over the choice is refused", over_choice == STATS_BAD_ARGUMENT);
+  failures += unit_test_report("stats_holm_adjust_chosen()", "a refused overlap with the choice writes nothing", results[0] == UNTOUCHED && results[1] == UNTOUCHED);
   return failures;
 }
 
@@ -415,27 +414,27 @@ static bool is_place_of_order_right(size_t start, bool are_results_shared) {
 /**
  * Check the order at each place around the p-values, and around the results.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_places_of_order(void) {
+static size_t check_places_of_order(void) {
   bool is_right_for_input = true;
   bool is_right_for_results = true;
   for (size_t start = 0; start + 2 <= ORDER_BLOCK_COUNT; start++) {
     is_right_for_input = is_right_for_input && is_place_of_order_right(start, false);
     is_right_for_results = is_right_for_results && is_place_of_order_right(start, true);
   }
-  int failures = unit_test_report("stats_holm_adjust_chosen()", is_right_for_input, "an order is refused exactly when it overlaps the p-values");
-  return failures + unit_test_report("stats_holm_adjust_chosen()", is_right_for_results, "an order is refused exactly when it overlaps the results");
+  size_t failures = unit_test_report("stats_holm_adjust_chosen()", "an order is refused exactly when it overlaps the p-values", is_right_for_input);
+  return failures + unit_test_report("stats_holm_adjust_chosen()", "an order is refused exactly when it overlaps the results", is_right_for_results);
 }
 
 /**
  * Check an order over the choice, which is read from the bytes of the order.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_order_over_choice(void) {
+static size_t check_order_over_choice(void) {
   static const double p_values[] = {0.25, 0.25};
   double adjusted[] = {UNTOUCHED, UNTOUCHED};
   size_t order[] = {0, 0};
@@ -443,17 +442,17 @@ static int check_order_over_choice(void) {
   const bool *choice_in_order = order_bytes;
   enum stats_status status = stats_holm_adjust_chosen(p_values, choice_in_order, adjusted, order, 2);
   bool is_untouched = (adjusted[0] == UNTOUCHED && order[0] == 0 && order[1] == 0);
-  return unit_test_report("stats_holm_adjust_chosen()", status == STATS_BAD_ARGUMENT && is_untouched, "an order over the choice is refused");
+  return unit_test_report("stats_holm_adjust_chosen()", "an order over the choice is refused", status == STATS_BAD_ARGUMENT && is_untouched);
 }
 
 /**
  * Check a number of tests whose p-values have more bytes than fit in a size_t. Such a number
  * comes from a call that failed.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_too_many_tests(void) {
+static size_t check_too_many_tests(void) {
   const double p_values[] = {0.25, 0.25};
   const bool is_chosen[] = {true, true};
   double adjusted[] = {UNTOUCHED, UNTOUCHED};
@@ -461,12 +460,12 @@ static int check_too_many_tests(void) {
   enum stats_status status = stats_holm_adjust_chosen(p_values, is_chosen, adjusted, order, SIZE_MAX / 8 + 2);
   bool is_untouched = (adjusted[0] == UNTOUCHED && adjusted[1] == UNTOUCHED);
   bool is_order_untouched = (order[0] == 7 && order[1] == 7);
-  return unit_test_report("stats_holm_adjust_chosen()", status == STATS_BAD_ARGUMENT && is_untouched && is_order_untouched, "more tests than a size_t has bytes for are refused");
+  return unit_test_report("stats_holm_adjust_chosen()", "more tests than a size_t has bytes for are refused", status == STATS_BAD_ARGUMENT && is_untouched && is_order_untouched);
 }
 
 /** {@inheritdoc} */
-int run_holm_chosen_unit_tests(void) {
-  int failures = check_cases();
+size_t run_holm_chosen_unit_tests(void) {
+  size_t failures = check_cases();
   failures += check_every_choice();
   failures += check_refused_p_value("a chosen p-value below 0 is refused", -0.125);
   failures += check_refused_p_value("a chosen p-value above 1 is refused", 1.125);
@@ -478,5 +477,5 @@ int run_holm_chosen_unit_tests(void) {
   failures += check_places_of_order();
   failures += check_order_over_choice();
   failures += check_too_many_tests();
-  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failures;
 }

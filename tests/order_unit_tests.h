@@ -21,12 +21,14 @@
 #ifndef ORDER_UNIT_TESTS_H
 #define ORDER_UNIT_TESTS_H
 
+#include <stddef.h>
+
 /**
  * Run the unit tests of the two functions that write the order of values.
  *
- * @return int
- *   EXIT_SUCCESS when every check passed, otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failed checks.
  */
-int run_order_unit_tests(void);
+size_t run_order_unit_tests(void);
 
 #endif // ORDER_UNIT_TESTS_H

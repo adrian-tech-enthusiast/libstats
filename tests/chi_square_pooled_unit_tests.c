@@ -23,7 +23,6 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <test.h>
 #include "../include/stats.h"
@@ -75,20 +74,20 @@ struct pooled_result {
  * Check an example that can be calculated by hand: the pools expect 5, 6 and 9, and have 4, 4 and
  * 12.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_known_answer(void) {
+static size_t check_known_answer(void) {
   static const double observed[] = {3.0, 1.0, 4.0, 8.0, 4.0};
   static const double expected[] = {1.0, 4.0, 6.0, 7.0, 2.0};
   double statistic = UNTOUCHED;
   size_t pool_count = 0;
   enum stats_status status = stats_chi_square_pooled(5.0, observed, expected, 5, &statistic, &pool_count);
-  int failures = unit_test_report("stats_chi_square_pooled()", status == STATS_OK && pool_count == 3, "five bins give three pools");
-  failures += unit_test_value("the statistic of three pools", statistic, 1.0 / 5.0 + 4.0 / 6.0 + 9.0 / 9.0, 0.0);
+  size_t failures = unit_test_report("stats_chi_square_pooled()", "five bins give three pools", status == STATS_OK && pool_count == 3);
+  failures += unit_test_value("the statistic of three pools", statistic, 1.0 / 5.0 + 4.0 / 6.0 + 9.0 / 9.0);
   double alone = UNTOUCHED;
   enum stats_status without_count = stats_chi_square_pooled(5.0, observed, expected, 5, &alone, NULL);
-  return failures + unit_test_report("stats_chi_square_pooled()", without_count == STATS_OK && alone == statistic, "the number of pools may be left out");
+  return failures + unit_test_report("stats_chi_square_pooled()", "the number of pools may be left out", without_count == STATS_OK && alone == statistic);
 }
 
 /**
@@ -156,10 +155,10 @@ static bool is_like_step_by_step(double least_expected, const double *observed, 
  * @param double least_expected
  *   The least count.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_every_number_of_bins(double least_expected) {
+static size_t check_every_number_of_bins(double least_expected) {
   double observed[MOST_BINS];
   double expected[MOST_BINS];
   size_t mismatches = 0;
@@ -175,16 +174,16 @@ static int check_every_number_of_bins(double least_expected) {
   }
   char name[NAME_SIZE];
   snprintf(name, sizeof(name), "a least count of %g gives what the three steps give (%zu mismatches)", least_expected, mismatches);
-  return unit_test_report("stats_chi_square_pooled()", mismatches == 0, name);
+  return unit_test_report("stats_chi_square_pooled()", name, mismatches == 0);
 }
 
 /**
  * Check sums that only the rounding keeps below the least count, and a pool that expects nothing.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_rounded_sums(void) {
+static size_t check_rounded_sums(void) {
   static const double observed[] = {1.0, 2.0, 3.0, 4.0, 5.0};
   static const double at_start[] = {0.1, 0.2, 4.1, 0.6, 6.0};
   static const double at_end[] = {6.0, 0.1, 0.2, 4.1, 0.6};
@@ -198,10 +197,10 @@ static int check_rounded_sums(void) {
   bool is_infinite_same = is_like_step_by_step(5.0, observed, nothing, 5);
   double statistic = UNTOUCHED;
   enum stats_status status = stats_chi_square_pooled(5.0, observed, nothing, 5, &statistic, NULL);
-  int failures = unit_test_report("stats_chi_square_pooled()", is_start_same && is_end_same, "a sum that only the rounding keeps below the least count is enough here too");
-  failures += unit_test_report("stats_chi_square_pooled()", is_next_end_same && is_next_middle_same, "the additions of one pool don't count for the next one here either");
-  failures += unit_test_report("stats_chi_square_pooled()", status == STATS_OK && is_infinite_same, "a pool that expects nothing is accepted");
-  return failures + unit_test_value("something observed where nothing is expected", statistic, INFINITY, 0.0);
+  size_t failures = unit_test_report("stats_chi_square_pooled()", "a sum that only the rounding keeps below the least count is enough here too", is_start_same && is_end_same);
+  failures += unit_test_report("stats_chi_square_pooled()", "the additions of one pool don't count for the next one here either", is_next_end_same && is_next_middle_same);
+  failures += unit_test_report("stats_chi_square_pooled()", "a pool that expects nothing is accepted", status == STATS_OK && is_infinite_same);
+  return failures + unit_test_value("something observed where nothing is expected", statistic, INFINITY);
 }
 
 /**
@@ -220,29 +219,29 @@ static int check_rounded_sums(void) {
  * @param const char *name
  *   What is refused.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_refused(double least_expected, const double *observed, const double *expected, size_t bin_count, enum stats_status expected_status, const char *name) {
+static size_t check_refused(double least_expected, const double *observed, const double *expected, size_t bin_count, enum stats_status expected_status, const char *name) {
   double statistic = UNTOUCHED;
   size_t pool_count = 7;
   enum stats_status status = stats_chi_square_pooled(least_expected, observed, expected, bin_count, &statistic, &pool_count);
   bool is_nan = isnan(statistic);
-  return unit_test_report("stats_chi_square_pooled()", status == expected_status && is_nan && pool_count == 0, name);
+  return unit_test_report("stats_chi_square_pooled()", name, status == expected_status && is_nan && pool_count == 0);
 }
 
 /**
  * Check the calls that are refused.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_refusals(void) {
+static size_t check_refusals(void) {
   static const double right[] = {6.0, 6.0};
   static const double negative[] = {6.0, -1.0};
   static const double no_number[] = {6.0, NAN};
   static const double too_much[] = {DBL_MAX / 2, DBL_MAX / 4};
-  int failures = check_refused(5.0, NULL, right, 2, STATS_BAD_ARGUMENT, "no observed counts are refused");
+  size_t failures = check_refused(5.0, NULL, right, 2, STATS_BAD_ARGUMENT, "no observed counts are refused");
   failures += check_refused(5.0, right, NULL, 2, STATS_BAD_ARGUMENT, "no expected counts are refused");
   failures += check_refused(5.0, right, right, 0, STATS_BAD_ARGUMENT, "no bins are refused");
   failures += check_refused(-5.0, right, right, 2, STATS_BAD_ARGUMENT, "a negative least count is refused");
@@ -254,12 +253,12 @@ static int check_refusals(void) {
   failures += check_refused(5.0, right, too_much, 2, STATS_TOO_LARGE, "bins that expect too much together are refused");
   size_t pool_count = 7;
   enum stats_status without_place = stats_chi_square_pooled(5.0, right, right, 2, NULL, &pool_count);
-  return failures + unit_test_report("stats_chi_square_pooled()", without_place == STATS_BAD_ARGUMENT && pool_count == 0, "no place for the statistic is refused");
+  return failures + unit_test_report("stats_chi_square_pooled()", "no place for the statistic is refused", without_place == STATS_BAD_ARGUMENT && pool_count == 0);
 }
 
 /** {@inheritdoc} */
-int run_chi_square_pooled_unit_tests(void) {
-  int failures = check_known_answer();
+size_t run_chi_square_pooled_unit_tests(void) {
+  size_t failures = check_known_answer();
   failures += check_every_number_of_bins(0.0);
   failures += check_every_number_of_bins(0.75);
   failures += check_every_number_of_bins(2.0);
@@ -267,5 +266,5 @@ int run_chi_square_pooled_unit_tests(void) {
   failures += check_every_number_of_bins(1000.0);
   failures += check_rounded_sums();
   failures += check_refusals();
-  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failures;
 }

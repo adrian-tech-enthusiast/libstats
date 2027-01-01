@@ -21,12 +21,14 @@
 #ifndef PERIODOGRAM_UNIT_TESTS_H
 #define PERIODOGRAM_UNIT_TESTS_H
 
+#include <stddef.h>
+
 /**
  * Run the unit tests of the periodogram.
  *
- * @return int
- *   EXIT_SUCCESS when every check passed, otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failed checks.
  */
-int run_periodogram_unit_tests(void);
+size_t run_periodogram_unit_tests(void);
 
 #endif // PERIODOGRAM_UNIT_TESTS_H

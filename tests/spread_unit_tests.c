@@ -23,7 +23,6 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <test.h>
 #include "../include/stats.h"
 #include "../include/stats_spread.h"
@@ -112,40 +111,40 @@ static bool are_same_spreads(const struct stats_spread *first, const struct stat
 /**
  * Measure the known rows.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_cases(void) {
-  int failures = 0;
+static size_t check_cases(void) {
+  size_t failures = 0;
   for (size_t i = 0; i < sizeof(spread_cases) / sizeof(spread_cases[0]); i++) {
     const struct spread_case *known = &spread_cases[i];
     struct stats_spread spread = stats_measure_spread(known->values, known->count);
     bool is_right = are_same_spreads(&spread, &known->expected);
-    failures += unit_test_report("stats_measure_spread()", is_right, known->name);
+    failures += unit_test_report("stats_measure_spread()", known->name, is_right);
   }
   struct stats_spread of_nothing = stats_measure_spread(NULL, 3);
   const struct stats_spread expected = NO_SPREAD;
   bool is_refused = are_same_spreads(&of_nothing, &expected);
-  return failures + unit_test_report("stats_measure_spread()", is_refused, "NULL has no spread");
+  return failures + unit_test_report("stats_measure_spread()", "NULL has no spread", is_refused);
 }
 
 /**
  * Check the order in which the mean is calculated: the values are added from the first one to the
  * last, and then the sum is divided. Each other order rounds these rows to another mean.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_order_of_sum(void) {
+static size_t check_order_of_sum(void) {
   static const double forwards[] = {1e16, 1.0, -1e16, 1.0};
   static const double backwards[] = {1.0, -1e16, 1.0, 1e16};
   static const double thirds[] = {0.1, 0.2, 0.4};
   struct stats_spread of_forwards = stats_measure_spread(forwards, 4);
   struct stats_spread of_backwards = stats_measure_spread(backwards, 4);
   struct stats_spread of_thirds = stats_measure_spread(thirds, 3);
-  int failures = unit_test_report("the sum", of_forwards.mean == 0.25, "it begins with the first value");
-  failures += unit_test_report("the sum", of_backwards.mean == 0.0, "the same values in the other order have another mean");
-  return failures + unit_test_report("the sum", of_thirds.mean == 0x1.ddddddddddddfp-3, "it is divided at the end, and not each value");
+  size_t failures = unit_test_report("the sum", "it begins with the first value", of_forwards.mean == 0.25);
+  failures += unit_test_report("the sum", "the same values in the other order have another mean", of_backwards.mean == 0.0);
+  return failures + unit_test_report("the sum", "it is divided at the end, and not each value", of_thirds.mean == 0x1.ddddddddddddfp-3);
 }
 
 /**
@@ -161,11 +160,11 @@ static int check_order_of_sum(void) {
 /**
  * Compare rows of every length with what stats_summarize() says about them.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_against_summaries(void) {
-  int failures = 0;
+static size_t check_against_summaries(void) {
+  size_t failures = 0;
   for (size_t count = 1; count <= LONGEST_ROW; count++) {
     size_t difference_count = 0;
     for (size_t round = 0; round < ROUND_COUNT; round++) {
@@ -182,15 +181,15 @@ static int check_against_summaries(void) {
     }
     char name[64];
     (void)snprintf(name, sizeof(name), "%zu values have the bits of stats_summarize()", count); // The room is enough for each number.
-    failures += unit_test_report("stats_measure_spread()", difference_count == 0, name);
+    failures += unit_test_report("stats_measure_spread()", name, difference_count == 0);
   }
   return failures;
 }
 
 /** {@inheritdoc} */
-int run_spread_unit_tests(void) {
-  int failures = check_cases();
+size_t run_spread_unit_tests(void) {
+  size_t failures = check_cases();
   failures += check_order_of_sum();
   failures += check_against_summaries();
-  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failures;
 }
