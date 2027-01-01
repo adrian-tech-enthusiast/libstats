@@ -16,7 +16,8 @@
 /**
  * @file stats.h
  * @brief Statistics: combinations, the chi-square statistic and its bins, Holm's procedure,
- * Wilson's interval, percentiles, the number of events that come, and p-values from simulations.
+ * Wilson's interval, percentiles, the order of values, the number of events that come, and p-values
+ * from simulations.
  *
  * What holds for all functions:
  *
@@ -263,25 +264,28 @@ enum stats_status stats_chi_square_pooled(double least_expected, const double *o
  * the largest of (m - j + 1) * p(j) over j <= i, and at most 1. Equal p-values get
  * equal adjusted ones.
  *
- * The function doesn't sort: it goes through the p-values twice for each test, so the
- * time grows with the square of their number.
+ * The function sorts the places of the tests, and not the p-values themselves. So the time grows a
+ * little faster than their number, and the order is an answer too.
  *
  * @param const double *p_values
  *   The p-values, one for each test; each from 0 to 1.
  * @param double *adjusted_out
  *   Receives the adjusted p-values, in the order of the input.
+ * @param size_t *order_out
+ *   Receives the places of the tests, from the smallest p-value to the largest one; of equal ones,
+ *   the first place comes first.
  * @param size_t count
  *   The number of tests, m. With 0, nothing is read or written, and the arrays may be NULL.
  *
  * @return enum stats_status
  *   STATS_OK, or why nothing is written. STATS_NO_PROBABILITY for a p-value outside 0 to 1, or NaN.
- *   STATS_BAD_ARGUMENT for a NULL array, and when the two arrays share a part.
+ *   STATS_BAD_ARGUMENT for a NULL array, and when two of the arrays share a part.
  *
  * @see https://www.jstor.org/stable/4615733
  *   Holm, S. (1979). A simple sequentially rejective multiple test procedure.
  *   Scandinavian Journal of Statistics, 6 (2), 65-70.
  */
-enum stats_status stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count);
+enum stats_status stats_holm_adjust(const double *p_values, double *adjusted_out, size_t *order_out, size_t count);
 
 /**
  * Adjust the p-values of some of the tests with Holm's procedure, as if there were no other
@@ -297,6 +301,9 @@ enum stats_status stats_holm_adjust(const double *p_values, double *adjusted_out
  *   For each test, whether it is chosen.
  * @param double *adjusted_out
  *   Receives the adjusted p-value of each chosen test, at the place of the test.
+ * @param size_t *order_out
+ *   Receives the places of the chosen tests, from the smallest p-value to the largest one. It has
+ *   room for all tests, and the places behind the chosen ones stay as they are.
  * @param size_t count
  *   The number of all tests, the chosen ones and the others.
  *
@@ -305,7 +312,47 @@ enum stats_status stats_holm_adjust(const double *p_values, double *adjusted_out
  *   p-value of a chosen test outside 0 to 1, or NaN. STATS_BAD_ARGUMENT for a NULL array, and when
  *   a place for a result shares a part with another array.
  */
-enum stats_status stats_holm_adjust_chosen(const double *p_values, const bool *is_chosen, double *adjusted_out, size_t count);
+enum stats_status stats_holm_adjust_chosen(const double *p_values, const bool *is_chosen, double *adjusted_out, size_t *order_out, size_t count);
+
+/**
+ * Write the places of the values in their order, from the largest value to the smallest one.
+ *
+ * So values[order_out[0]] is the largest value, and the first k places are those of the k largest
+ * ones. The values stay where they are.
+ *
+ * Of equal values, the first place comes first. So the order is the same on each computer. 0.0 and
+ * -0.0 are equal, and an infinite value stands at an end.
+ *
+ * @param const double *values
+ *   The values, in any order. None of them is NaN.
+ * @param size_t *order_out
+ *   Receives the places, each of 0 to count - 1 once.
+ * @param size_t count
+ *   The number of values. With 0, nothing is read or written, and the arrays may be NULL.
+ *
+ * @return enum stats_status
+ *   STATS_OK, or why nothing is written. STATS_NOT_FINITE for a value that is NaN.
+ *   STATS_BAD_ARGUMENT for a NULL array, and when the two arrays share a part.
+ */
+enum stats_status stats_order_from_largest(const double *values, size_t *order_out, size_t count);
+
+/**
+ * Write the places of the values in their order, from the smallest value to the largest one.
+ *
+ * It is stats_order_from_largest() the other way round, but for equal values: the first place comes
+ * first here too.
+ *
+ * @param const double *values
+ *   The values, in any order. None of them is NaN.
+ * @param size_t *order_out
+ *   Receives the places, each of 0 to count - 1 once.
+ * @param size_t count
+ *   The number of values. With 0, nothing is read or written, and the arrays may be NULL.
+ *
+ * @return enum stats_status
+ *   STATS_OK, or why nothing is written: what stats_order_from_largest() refuses.
+ */
+enum stats_status stats_order_from_smallest(const double *values, size_t *order_out, size_t count);
 
 /**
  * A range between two numbers. They have names here, because two results of one type could change

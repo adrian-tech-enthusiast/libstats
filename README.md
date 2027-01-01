@@ -5,8 +5,8 @@
 | ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/adrian-tech-enthusiast/libstats/actions/workflows/unit-tests.yml) |
 
 A C library for statistics: combinations, the chi-square statistic, the Holm adjustment for several
-tests, the Wilson interval, percentiles, how many of several events come, and p-values from
-simulations. The statistics follow published papers, such as
+tests, the Wilson interval, percentiles, the order of values, how many of several events come, and
+p-values from simulations. The statistics follow published papers, such as
 [Holm's of 1979](https://www.jstor.org/stable/4615733) and
 [Wilson's of 1927](https://doi.org/10.1080/01621459.1927.10502953).
 
@@ -23,7 +23,10 @@ simulations. The statistics follow published papers, such as
   only the rounding keeps below it counts as enough.
 - **Holm's adjustment for several tests:** each test gets its adjusted p-value, in the order of the
   input, and equal p-values get equal ones. `stats_holm_adjust_chosen()` takes some of the tests and
-  leaves the places of the others as they are.
+  leaves the places of the others as they are. 40,000 tests take a few milliseconds.
+- **The order of values:** `stats_order_from_largest()` and `stats_order_from_smallest()` write the
+  places of the values, and the values stay where they are. Equal ones come in the order of their
+  places, so the result is the same on each computer.
 - **An interval inside [0, 1]:** both ends of the Wilson interval, the one at 95% confidence, stay
   there for every count.
 - **Percentiles at the right rank:** `stats_percentile()` counts the rank in whole numbers, so no
@@ -62,8 +65,8 @@ What is different:
 
 The others follow no paper: `stats_combinations()` computes the definition of C(n, k),
 `stats_next_combination()` takes the combinations in the order of a dictionary, `stats_pool_bins()`
-fills one pool of bins after the other, and `stats_pool_counts()` puts other counts into the same
-pools.
+fills one pool of bins after the other, `stats_pool_counts()` puts other counts into the same pools,
+and the two functions for an order sort the places with a heap.
 
 ## Requirements
 
@@ -269,7 +272,7 @@ p-values = 0.2 and 0.6
 ### Example 5: some of the tests in Holm's procedure
 
 Three tests ran, and the second one is only reported. So the other two are adjusted as if it hadn't
-run:
+run. The order says which of them has the smallest p-value:
 
 ```c
 #include <stdbool.h>
@@ -281,10 +284,12 @@ int main(void) {
   const double p_values[] = {0.01, 0.04, 0.03};
   const bool is_chosen[] = {true, false, true};
   double adjusted[3] = {0.0};
-  if (stats_holm_adjust_chosen(p_values, is_chosen, adjusted, 3) != STATS_OK) {
+  size_t order[3] = {0};
+  if (stats_holm_adjust_chosen(p_values, is_chosen, adjusted, order, 3) != STATS_OK) {
     return EXIT_FAILURE;
   }
   printf("adjusted = %.2f and %.2f\n", adjusted[0], adjusted[2]);
+  printf("test %zu has the smallest p-value\n", order[0] + 1);
   return EXIT_SUCCESS;
 }
 ```
@@ -293,6 +298,7 @@ It prints:
 
 ```text
 adjusted = 0.02 and 0.03
+test 1 has the smallest p-value
 ```
 
 ### Example 6: how many of three machines fail
@@ -357,6 +363,37 @@ It prints:
 
 To see the pools themselves, call `stats_pool_bins()` and `stats_pool_counts()`.
 
+### Example 8: the three best of some players
+
+The order gives the places of the values, so the names can stay in an array of their own:
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <stats.h>
+
+int main(void) {
+  const char *const players[] = {"Ana", "Ben", "Cleo", "Dan", "Eva"};
+  const double points[] = {12.0, 31.0, 7.0, 31.0, 20.0};
+  size_t order[5];
+  if (stats_order_from_largest(points, order, 5) != STATS_OK) {
+    return EXIT_FAILURE;
+  }
+  for (size_t i = 0; i < 3; i++) {
+    printf("%zu. %s with %.0f points\n", i + 1, players[order[i]], points[order[i]]);
+  }
+  return EXIT_SUCCESS;
+}
+```
+
+It prints:
+
+```text
+1. Ben with 31 points
+2. Dan with 31 points
+3. Eva with 20 points
+```
+
 ### Compiling
 
 Save an example as `my_program.c`, and link it with the library:
@@ -377,8 +414,10 @@ Each function is described in [`include/stats.h`](include/stats.h):
 | `enum stats_status stats_pool_bins(double least_expected, double *expected, struct stats_pools *pools)` | puts neighboring bins together, until each pool expects enough |
 | `enum stats_status stats_pool_counts(const struct stats_pools *pools, const double *counts, double *pooled_out)` | puts other counts, such as the observed ones, into the same pools |
 | `enum stats_status stats_chi_square_pooled(double least_expected, const double *observed, const double *expected, size_t bin_count, double *statistic_out, size_t *pool_count_out)` | pools the bins and compares them, in one call and without an array |
-| `enum stats_status stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count)` | adjusts the p-values of several tests with Holm's procedure |
-| `enum stats_status stats_holm_adjust_chosen(const double *p_values, const bool *is_chosen, double *adjusted_out, size_t count)` | does it for some of the tests, as if there were no others |
+| `enum stats_status stats_holm_adjust(const double *p_values, double *adjusted_out, size_t *order_out, size_t count)` | adjusts the p-values of several tests with Holm's procedure, and gives their order |
+| `enum stats_status stats_holm_adjust_chosen(const double *p_values, const bool *is_chosen, double *adjusted_out, size_t *order_out, size_t count)` | does it for some of the tests, as if there were no others |
+| `enum stats_status stats_order_from_largest(const double *values, size_t *order_out, size_t count)` | writes the places of the values, from the largest one to the smallest |
+| `enum stats_status stats_order_from_smallest(const double *values, size_t *order_out, size_t count)` | writes them from the smallest one to the largest |
 | `enum stats_status stats_wilson_interval(size_t successes, size_t trials, struct stats_interval *interval_out)` | gives Wilson's interval of a proportion, at 95% confidence |
 | `enum stats_status stats_percentile(double percent, const double *values, size_t count, double *percentile_out)` | finds a percentile by the nearest rank |
 | `enum stats_status stats_poisson_binomial(const double *probabilities, size_t event_count, double *chances_out, size_t chance_count)` | gives the chances that none, one, two or more events come |
@@ -400,7 +439,8 @@ count 0, and an array stays as it is. No function prints anything.
 
 ## How it is built
 
-Each file in `src/` has one subject. `counts.c` serves the files for bins:
+Each file in `src/` has one subject. Two of them serve others: `counts.c` the files for bins, and
+`order.c` the one for Holm's procedure:
 
 | File | What it does |
 |---|---|
@@ -410,6 +450,7 @@ Each file in `src/` has one subject. `counts.c` serves the files for bins:
 | `counts.c` | looks at the counts of bins, and calculates the term of one bin |
 | `pool_bins.c` | puts bins together that expect too few counts, and other counts in the same way |
 | `holm.c` | adjusts the p-values of several tests, of all or of the chosen ones |
+| `order.c` | writes the places of values in their order |
 | `wilson.c` | gives the interval of a proportion |
 | `percentile.c` | finds a percentile without sorting |
 | `poisson_binomial.c` | gives the chances of how many events come |
@@ -423,7 +464,8 @@ library. `allocator_are_apart()` of liballocator tells whether results would sha
 with what is read.
 
 Holm's procedure stands once in `holm.c`, for a family of tests. For `stats_holm_adjust()`, the
-family is every test, and for `stats_holm_adjust_chosen()` the chosen ones.
+family is every test, and for `stats_holm_adjust_chosen()` the chosen ones. The places of the tests
+are sorted, and then one pass is enough.
 
 The way of `stats_percentile()` in `percentile.c` is the longest one. It reads the percentile as
 thousandths, so that its rank is a whole number. It finds the smallest and the largest value.

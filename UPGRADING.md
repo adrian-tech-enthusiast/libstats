@@ -13,8 +13,8 @@ is still right, because `STATS_OK` is 0.
 | Version 2 | Version 3 |
 |---|---|
 | `if (stats_percentile(values, count, 95, &value) != 0)` | `if (stats_percentile(95, values, count, &value) != STATS_OK)`: the percentile comes first now, and the compiler reports each old call |
-| `stats_holm_adjust(p_values, count, adjusted)` | `stats_holm_adjust(p_values, adjusted, count)`: the count comes last; the compiler reports each old call |
-| `const int *is_chosen` of `stats_holm_adjust_chosen()` | `const bool *is_chosen`, and the count comes last; the compiler reports each old call |
+| `stats_holm_adjust(p_values, count, adjusted)` | `stats_holm_adjust(p_values, adjusted, order, count)`: the count comes last, and the order of the tests is an answer too; the compiler reports each old call |
+| `const int *is_chosen` of `stats_holm_adjust_chosen()` | `const bool *is_chosen`, and `order` before the count; the compiler reports each old call |
 | `stats_wilson_interval(successes, trials, &low, &high)` | `stats_wilson_interval(successes, trials, &interval)`, with `interval.low` and `interval.high` of a `struct stats_interval` |
 | `stats_poisson_binomial(p, count, most, chances)` | `stats_poisson_binomial(p, count, chances, most + 1)`: the last number is the length of the array |
 | `size_t ways = stats_combinations(n, k);`, and 0 when it doesn't fit | `stats_combinations(n, k, &ways)`, and `STATS_TOO_LARGE`; 0 only means that there is no way |
@@ -30,6 +30,7 @@ These are shorter now, and give the same numbers:
 |---|---|
 | a loop that adds the observed counts to their pools | `stats_pool_counts(&pools, observed, pooled)` |
 | `stats_pool_bins()`, that loop and `stats_chi_square()` | `stats_chi_square_pooled(5.0, observed, expected, bins, &statistic, &pool_count)` |
+| a sort of your own, to find the largest values and their places | `stats_order_from_largest(values, order, count)` |
 
 The library has two headers now. Install all of them.
 
