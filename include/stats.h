@@ -16,8 +16,8 @@
 /**
  * @file stats.h
  * @brief Statistics: combinations, the chi-square statistic and its bins, Holm's procedure,
- * Wilson's interval, percentiles, the order of values, the number of events that come, and p-values
- * from simulations.
+ * Wilson's interval, percentiles, the order of values, the mean and the spread, the number of
+ * events that come, and p-values from simulations.
  *
  * What holds for all functions:
  *
@@ -437,6 +437,151 @@ enum stats_status stats_wilson_interval(size_t successes, size_t trials, struct 
  *   American Statistician, 50 (4), 361-365. This is their definition 1.
  */
 enum stats_status stats_percentile(double percent, const double *values, size_t count, double *percentile_out);
+
+/**
+ * What a list of numbers has in the middle, and how far they lie around it.
+ *
+ * There are two variances, and their names say which one it is:
+ *
+ * - The population's one divides by the number of values, n. It is right when the list has all the
+ *   values that the question is about, and it is the one that scalers and normalizing layers use.
+ * - The sample's one divides by n - 1. It is right when the values are some of many, and their mean
+ *   is only an estimate too.
+ */
+struct stats_summary {
+
+  /**
+   * The number of values. A summary with 0 of them was never made.
+   *
+   * @var size_t count.
+   */
+  size_t count;
+
+  /**
+   * The mean of the values: their sum, as num_sum() of libnum gives it, divided by their number.
+   *
+   * @var double mean.
+   */
+  double mean;
+
+  /**
+   * What the rounding of the mean leaves: the mean of all distances from it. For values far from 0,
+   * it can be as large as the distances themselves.
+   *
+   * @var double mean_correction.
+   */
+  double mean_correction;
+
+  /**
+   * The mean of the squared distances from the mean.
+   *
+   * @var double population_variance.
+   */
+  double population_variance;
+
+  /**
+   * The square root of population_variance. It is exactly 0 when all values are equal, so look at
+   * it before you divide by it.
+   *
+   * @var double population_deviation.
+   */
+  double population_deviation;
+
+  /**
+   * The sum of the squared distances from the mean, divided by the number of values less 1. NaN for
+   * a single value.
+   *
+   * @var double sample_variance.
+   */
+  double sample_variance;
+
+  /**
+   * The square root of sample_variance. NaN for a single value.
+   *
+   * @var double sample_deviation.
+   */
+  double sample_deviation;
+};
+
+/**
+ * Give the mean of some values, their variance and their standard deviation.
+ *
+ * Formula: with n values, m = (1/n) * sum_i x_i, and the variance is (1/n) * sum_i (x_i - m)^2,
+ * less the square of (1/n) * sum_i (x_i - m).
+ *
+ * This is the corrected two-pass algorithm. The last part would be 0 without rounding. It takes
+ * away what the rounding of the mean adds, so the variance is also right for values that are far
+ * from 0 and close to each other.
+ *
+ * When all values are equal, the mean is that value, and the variances and the deviations are
+ * exactly 0.
+ *
+ * @param const double *values
+ *   The values, each finite.
+ * @param size_t count
+ *   The number of values, at least 1.
+ * @param struct stats_summary *summary_out
+ *   Receives the results.
+ *
+ * @return enum stats_status
+ *   STATS_OK, or why there is no summary. STATS_BAD_ARGUMENT for a NULL pointer, and without a
+ *   value. STATS_NOT_FINITE for a value that is NaN or infinite, and when the sum of the values or
+ *   of the squares doesn't fit in a double.
+ *
+ * @see https://doi.org/10.1080/00031305.1983.10483115
+ *   Chan, T. F., Golub, G. H. and LeVeque, R. J. (1983). Algorithms for computing the sample
+ *   variance: analysis and recommendations. The American Statistician, 37 (3), 242-247.
+ */
+enum stats_status stats_summarize(const double *values, size_t count, struct stats_summary *summary_out);
+
+/**
+ * One column of a table that has its rows one after the other. The numbers have names here, because
+ * arguments of one type could change places without a warning.
+ */
+struct stats_column {
+
+  /**
+   * The table: row 0, then row 1, and so on.
+   *
+   * @var const double *values.
+   */
+  const double *values;
+
+  /**
+   * The number of rows.
+   *
+   * @var size_t row_count.
+   */
+  size_t row_count;
+
+  /**
+   * The number of values in a row.
+   *
+   * @var size_t column_count.
+   */
+  size_t column_count;
+
+  /**
+   * The column that is meant, from 0.
+   *
+   * @var size_t column.
+   */
+  size_t column;
+};
+
+/**
+ * Give the mean of one column of a table, its variance and its standard deviation.
+ *
+ * @param const struct stats_column *column
+ *   The column.
+ * @param struct stats_summary *summary_out
+ *   Receives the results, which are those of stats_summarize() for the values of the column.
+ *
+ * @return enum stats_status
+ *   STATS_OK, or why there is no summary: what stats_summarize() refuses, and STATS_BAD_ARGUMENT
+ *   for a column that the table doesn't have.
+ */
+enum stats_status stats_summarize_column(const struct stats_column *column, struct stats_summary *summary_out);
 
 /**
  * Give the chance of each number of events, when each event has a probability of its own: the

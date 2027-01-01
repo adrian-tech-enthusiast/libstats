@@ -31,6 +31,7 @@ These are shorter now, and give the same numbers:
 | a loop that adds the observed counts to their pools | `stats_pool_counts(&pools, observed, pooled)` |
 | `stats_pool_bins()`, that loop and `stats_chi_square()` | `stats_chi_square_pooled(5.0, observed, expected, bins, &statistic, &pool_count)` |
 | a sort of your own, to find the largest values and their places | `stats_order_from_largest(values, order, count)` |
+| a loop for the mean, and another one for the variance | `stats_summarize(values, count, &summary)` |
 
 The library has two headers now. Install all of them.
 
