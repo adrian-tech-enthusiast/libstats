@@ -23,6 +23,7 @@
 
 #include <float.h>
 #include <math.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -85,14 +86,14 @@ static int check_known_answers(void) {
   // has a simulated NaN.
   static const double too_wide[TEST_COUNT] = {NAN, NAN, NAN, NAN, NAN};
   double p_values[TEST_COUNT] = {UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED};
-  int status = stats_monte_carlo_p_values(observed_values, &five_tests, TOLERANCE, p_values);
-  int failures = unit_test_report("stats_monte_carlo_p_values()", status == 0, "five tests are accepted, also when two get no p-value");
+  enum stats_status status = stats_monte_carlo_p_values(observed_values, &five_tests, TOLERANCE, p_values);
+  int failures = unit_test_report("stats_monte_carlo_p_values()", status == STATS_OK, "five tests are accepted, also when two get no p-value");
   failures += unit_test_array("five tests with a tolerance", p_values, with_tie, TEST_COUNT, 0.0);
   status = stats_monte_carlo_p_values(observed_values, &five_tests, 0.0, p_values);
-  failures += unit_test_report("stats_monte_carlo_p_values()", status == 0, "a tolerance of 0 is accepted");
+  failures += unit_test_report("stats_monte_carlo_p_values()", status == STATS_OK, "a tolerance of 0 is accepted");
   failures += unit_test_array("five tests without a tolerance", p_values, without_tie, TEST_COUNT, 0.0);
   status = stats_monte_carlo_p_values(observed_values, &five_tests, DBL_MAX, p_values);
-  failures += unit_test_report("stats_monte_carlo_p_values()", status == 0, "a tolerance that is too large for a value is accepted");
+  failures += unit_test_report("stats_monte_carlo_p_values()", status == STATS_OK, "a tolerance that is too large for a value is accepted");
   failures += unit_test_array("five tests with the largest tolerance", p_values, too_wide, TEST_COUNT, 0.0);
   return failures;
 }
@@ -108,13 +109,13 @@ static int check_nothing_to_read(void) {
   const struct stats_simulations no_simulations = {.values = NULL, .test_count = TEST_COUNT, .simulation_count = 0};
   const struct stats_simulations no_tests = {.values = NULL, .test_count = 0, .simulation_count = SIMULATION_COUNT};
   double p_values[TEST_COUNT] = {UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED};
-  int without_simulations = stats_monte_carlo_p_values(observed_values, &no_simulations, TOLERANCE, p_values);
-  int without_tests = stats_monte_carlo_p_values(NULL, &no_tests, TOLERANCE, NULL);
-  int with_wrong_tolerance = stats_monte_carlo_p_values(NULL, &no_tests, -TOLERANCE, NULL);
-  int failures = unit_test_report("stats_monte_carlo_p_values()", without_simulations == 0, "tests without a simulation are accepted, also without an array");
+  enum stats_status without_simulations = stats_monte_carlo_p_values(observed_values, &no_simulations, TOLERANCE, p_values);
+  enum stats_status without_tests = stats_monte_carlo_p_values(NULL, &no_tests, TOLERANCE, NULL);
+  enum stats_status with_wrong_tolerance = stats_monte_carlo_p_values(NULL, &no_tests, -TOLERANCE, NULL);
+  int failures = unit_test_report("stats_monte_carlo_p_values()", without_simulations == STATS_OK, "tests without a simulation are accepted, also without an array");
   failures += unit_test_array("five tests without a simulation", p_values, expected, TEST_COUNT, 0.0);
-  failures += unit_test_report("stats_monte_carlo_p_values()", without_tests == 0, "no arrays and no tests are accepted");
-  failures += unit_test_report("stats_monte_carlo_p_values()", with_wrong_tolerance == 1, "a negative tolerance is refused, also without a test");
+  failures += unit_test_report("stats_monte_carlo_p_values()", without_tests == STATS_OK, "no arrays and no tests are accepted");
+  failures += unit_test_report("stats_monte_carlo_p_values()", with_wrong_tolerance == STATS_BAD_ARGUMENT, "a negative tolerance is refused, also without a test");
   return failures;
 }
 
@@ -136,9 +137,9 @@ static int check_nothing_to_read(void) {
 static int check_refused(const char *name, const double *observed, const struct stats_simulations *simulations, double tie_tolerance) {
   static const double untouched[TEST_COUNT] = {UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED};
   double p_values[TEST_COUNT] = {UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED};
-  int status = stats_monte_carlo_p_values(observed, simulations, tie_tolerance, p_values);
-  int is_untouched = unit_test_are_same_numbers(p_values, untouched, TEST_COUNT);
-  return unit_test_report("stats_monte_carlo_p_values()", status == 1 && is_untouched != 0, name);
+  enum stats_status status = stats_monte_carlo_p_values(observed, simulations, tie_tolerance, p_values);
+  bool is_untouched = unit_test_are_same_numbers(p_values, untouched, TEST_COUNT);
+  return unit_test_report("stats_monte_carlo_p_values()", status == STATS_BAD_ARGUMENT && is_untouched, name);
 }
 
 /**
@@ -159,8 +160,8 @@ static int check_refusals(void) {
   failures += check_refused("an infinite tolerance is refused", observed_values, &five_tests, INFINITY);
   failures += check_refused("more tests than a size_t has bytes for are refused", observed_values, &too_many_tests, TOLERANCE);
   failures += check_refused("more values than a size_t has bytes for are refused", observed_values, &too_many_values, TOLERANCE);
-  int without_output = stats_monte_carlo_p_values(observed_values, &five_tests, TOLERANCE, NULL);
-  failures += unit_test_report("stats_monte_carlo_p_values()", without_output == 1, "no place for the p-values is refused");
+  enum stats_status without_output = stats_monte_carlo_p_values(observed_values, &five_tests, TOLERANCE, NULL);
+  failures += unit_test_report("stats_monte_carlo_p_values()", without_output == STATS_BAD_ARGUMENT, "no place for the p-values is refused");
   return failures;
 }
 
@@ -174,8 +175,8 @@ static int check_refusals(void) {
 static int check_size_behind_output(void) {
   double values[] = {UNTOUCHED, 1.0};
   const struct stats_simulations too_many_values = {.values = &values[1], .test_count = 1, .simulation_count = SIZE_MAX / 4};
-  int status = stats_monte_carlo_p_values(observed_values, &too_many_values, TOLERANCE, values);
-  return unit_test_report("stats_monte_carlo_p_values()", status == 1 && values[0] == UNTOUCHED, "too many values behind the output are refused");
+  enum stats_status status = stats_monte_carlo_p_values(observed_values, &too_many_values, TOLERANCE, values);
+  return unit_test_report("stats_monte_carlo_p_values()", status == STATS_BAD_ARGUMENT && values[0] == UNTOUCHED, "too many values behind the output are refused");
 }
 
 /**
@@ -190,16 +191,16 @@ static int check_overlap(void) {
   static const double expected[] = {2.0 / 3.0, 1.0 / 3.0};
   double values[] = {2.0, 1.0, 3.0, 0.0, 0.5, 0.25, UNTOUCHED, UNTOUCHED};
   const struct stats_simulations two_tests = {.values = &values[2], .test_count = 2, .simulation_count = 2};
-  int over_observed = stats_monte_carlo_p_values(values, &two_tests, 0.0, values);
-  int over_first = stats_monte_carlo_p_values(before, &two_tests, 0.0, &values[1]);
-  int over_last = stats_monte_carlo_p_values(values, &two_tests, 0.0, &values[5]);
-  int is_untouched = unit_test_are_same_numbers(values, before, 8);
-  int behind = stats_monte_carlo_p_values(values, &two_tests, 0.0, &values[6]);
-  int failures = unit_test_report("stats_monte_carlo_p_values()", over_observed == 1, "an output over the observed values is refused");
-  failures += unit_test_report("stats_monte_carlo_p_values()", over_first == 1, "an output over the first simulated value is refused");
-  failures += unit_test_report("stats_monte_carlo_p_values()", over_last == 1, "an output over the last simulated value is refused");
-  failures += unit_test_report("stats_monte_carlo_p_values()", is_untouched != 0, "a refused overlap writes nothing");
-  failures += unit_test_report("stats_monte_carlo_p_values()", behind == 0, "an output right behind the simulated values is accepted");
+  enum stats_status over_observed = stats_monte_carlo_p_values(values, &two_tests, 0.0, values);
+  enum stats_status over_first = stats_monte_carlo_p_values(before, &two_tests, 0.0, &values[1]);
+  enum stats_status over_last = stats_monte_carlo_p_values(values, &two_tests, 0.0, &values[5]);
+  bool is_untouched = unit_test_are_same_numbers(values, before, 8);
+  enum stats_status behind = stats_monte_carlo_p_values(values, &two_tests, 0.0, &values[6]);
+  int failures = unit_test_report("stats_monte_carlo_p_values()", over_observed == STATS_BAD_ARGUMENT, "an output over the observed values is refused");
+  failures += unit_test_report("stats_monte_carlo_p_values()", over_first == STATS_BAD_ARGUMENT, "an output over the first simulated value is refused");
+  failures += unit_test_report("stats_monte_carlo_p_values()", over_last == STATS_BAD_ARGUMENT, "an output over the last simulated value is refused");
+  failures += unit_test_report("stats_monte_carlo_p_values()", is_untouched, "a refused overlap writes nothing");
+  failures += unit_test_report("stats_monte_carlo_p_values()", behind == STATS_OK, "an output right behind the simulated values is accepted");
   failures += unit_test_array("two tests with the output behind the input", &values[6], expected, 2, 0.0);
   return failures;
 }

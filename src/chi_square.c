@@ -37,7 +37,7 @@
  */
 static double chi_square_term(double observed_count, double expected_count) {
   if (!num_is_finite_non_negative(observed_count) || !num_is_finite_non_negative(expected_count)) {
-    return NAN;
+    return (double)NAN;
   }
   if (expected_count == 0.0) {
     return (observed_count > 0.0) ? (double)INFINITY : 0.0;
@@ -55,7 +55,7 @@ double stats_chi_square(const double *observed, const double *expected, size_t c
 
   // The 0 of a perfect fit would hide the caller's mistake.
   if (observed == NULL || expected == NULL) {
-    return NAN;
+    return (double)NAN;
   }
 
   // The sum keeps what a term says about its bin, wherever the bin is: INFINITY plus

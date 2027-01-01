@@ -19,9 +19,9 @@
  */
 
 #include <float.h>
+#include <stdbool.h>
 #include <stddef.h>
-#include <stdint.h>
-#include <allocator.h>
+#include <allocator_overlap.h>
 #include <allocator_size.h>
 #include <num.h>
 #include "../include/stats.h"
@@ -31,12 +31,6 @@
  * and up to this half none of them leaves the numbers that a double has.
  */
 #define LARGEST_SUM (DBL_MAX / 2)
-
-/**
- * The pools are an array of size_t with one entry for each bin. A compiler with a larger size_t
- * stops here with the message.
- */
-_Static_assert(sizeof(size_t) <= sizeof(double), "libstats needs a size_t that isn't larger than a double: stats_pool_bins() checks only the size of the expected counts");
 
 /**
  * The pool that takes the bins, one after the other.
@@ -74,10 +68,10 @@ struct open_pool {
  * @param double least_expected
  *   The least count.
  *
- * @return int
- *   1 when it does, otherwise 0.
+ * @return bool
+ *   true when it does; otherwise false.
  */
-static int expects_enough(double sum, size_t addition_count, double least_expected) {
+static bool expects_enough(double sum, size_t addition_count, double least_expected) {
   double largest_error = (double)addition_count * DBL_EPSILON * sum;
 
   // The difference of two close numbers is exact, so it is compared, and not a limit
@@ -149,13 +143,13 @@ static void join_last_pool(double *expected, size_t last_pool, size_t *pools, si
  * @param double least_expected
  *   The least count.
  *
- * @return int
- *   1 when each of them is finite and not negative, and all bins together expect at most
- *   LARGEST_SUM; otherwise 0.
+ * @return bool
+ *   true when each of them is finite and not negative, and all bins together expect at most
+ *   LARGEST_SUM; otherwise false.
  */
-static int holds_right_counts(const double *expected, size_t bin_count, double least_expected) {
+static bool are_counts_right(const double *expected, size_t bin_count, double least_expected) {
   if (!num_is_finite_non_negative(least_expected) || !num_are_finite_non_negative(expected, bin_count)) {
-    return 0;
+    return false;
   }
   double sum = num_sum(expected, bin_count);
   return sum <= LARGEST_SUM;
@@ -171,20 +165,15 @@ static int holds_right_counts(const double *expected, size_t bin_count, double l
  * @param const size_t *pools
  *   The place for the pools.
  *
- * @return int
- *   1 when they can. 0 when the two arrays overlap, or when the bytes of one don't fit in a
- *   size_t.
+ * @return bool
+ *   true when they can; otherwise false.
  */
-static int arrays_are_apart(const double *expected, size_t bin_count, const size_t *pools) {
-  size_t expected_size = allocator_size_multiply(bin_count, sizeof(*expected));
-  size_t pools_size = allocator_size_multiply(bin_count, sizeof(*pools));
-
-  // SIZE_MAX says that a size doesn't fit. No array is that large. A size_t isn't larger than a
-  // double, so the pools fit whenever the expected counts do.
-  if (expected_size == SIZE_MAX) {
-    return 0;
-  }
-  return !allocator_blocks_overlap(expected, expected_size, pools, pools_size);
+static bool are_arrays_apart(const double *expected, size_t bin_count, const size_t *pools) {
+  const struct allocator_block blocks[] = {
+    allocator_written_doubles(expected, bin_count),
+    {.start = pools, .size = allocator_size_multiply(bin_count, sizeof(*pools)), .is_written = true},
+  };
+  return allocator_are_apart(blocks, sizeof(blocks) / sizeof(blocks[0]));
 }
 
 /** {@inheritdoc} */
@@ -192,7 +181,7 @@ size_t stats_pool_bins(double *expected, size_t bin_count, double least_expected
   if (bin_count == 0 || expected == NULL || pools_out == NULL) {
     return 0;
   }
-  if (!arrays_are_apart(expected, bin_count, pools_out) || !holds_right_counts(expected, bin_count, least_expected)) {
+  if (!are_arrays_apart(expected, bin_count, pools_out) || !are_counts_right(expected, bin_count, least_expected)) {
     return 0;
   }
   struct open_pool last = fill_pools(expected, bin_count, least_expected, pools_out);

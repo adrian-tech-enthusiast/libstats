@@ -2,6 +2,22 @@
 
 What a program has to change for each new major version of libstats, with the newest first.
 
+## From version 2 to version 3
+
+The numbers are the same as before, bit for bit.
+
+**Look at each comparison with 1 first.** A function that refused a call gave 1 for every reason.
+Now it says which one it was, so `status == 1` finds only some of the refusals. A comparison with 0
+is still right, because `STATS_OK` is 0.
+
+| Version 2 | Version 3 |
+|---|---|
+| `if (stats_percentile(values, count, 95, &value) != 0)` | `if (stats_percentile(95, values, count, &value) != STATS_OK)`: the percentile comes first now, and the compiler reports each old call |
+| `stats_holm_adjust(p_values, count, adjusted)` | `stats_holm_adjust(p_values, adjusted, count)`: the count comes last; the compiler reports each old call |
+| `const int *is_chosen` of `stats_holm_adjust_chosen()` | `const bool *is_chosen`, and the count comes last; the compiler reports each old call |
+
+The library has two headers now. Install all of them.
+
 ## From version 1 to version 2
 
 | Version 1 | Version 2 |

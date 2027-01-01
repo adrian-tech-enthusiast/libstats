@@ -19,6 +19,7 @@
  */
 
 #include <math.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -148,8 +149,8 @@ static const struct wilson_case wilson_cases[] = {
  */
 static struct interval interval_of(size_t successes, size_t trials) {
   struct interval interval = {.low = NAN, .high = NAN};
-  int status = stats_wilson_interval(successes, trials, &interval.low, &interval.high);
-  if (status != 0) {
+  enum stats_status status = stats_wilson_interval(successes, trials, &interval.low, &interval.high);
+  if (status != STATS_OK) {
     interval.low = NAN;
     interval.high = NAN;
   }
@@ -172,8 +173,8 @@ static struct interval interval_of(size_t successes, size_t trials) {
  *   0 when the check passed, otherwise 1.
  */
 static int check_end(const char *case_name, const char *end_name, double actual, double expected) {
-  int is_exact = expected == 0.0 || expected == 1.0;
-  double part = (is_exact != 0) ? 0.0 : RELATIVE_TOLERANCE;
+  bool is_exact = (expected == 0.0 || expected == 1.0);
+  double part = is_exact ? 0.0 : RELATIVE_TOLERANCE;
   long double tolerance = unit_test_tolerance(expected, part);
   char name[NAME_SIZE];
   snprintf(name, sizeof(name), "stats_wilson_interval(): %s, the %s", case_name, end_name);
@@ -191,12 +192,12 @@ static int check_cases(void) {
   for (size_t i = 0; i < sizeof(wilson_cases) / sizeof(wilson_cases[0]); i++) {
     const struct wilson_case *counts = &wilson_cases[i];
     struct interval interval = interval_of(counts->successes, counts->trials);
-    int is_inside = interval.low >= 0.0 && interval.high <= 1.0;
+    bool is_inside = (interval.low >= 0.0 && interval.high <= 1.0);
     char name[NAME_SIZE];
     snprintf(name, sizeof(name), "%s, both ends are from 0 to 1", counts->name);
     failures += check_end(counts->name, "lower end", interval.low, counts->expected.low);
     failures += check_end(counts->name, "upper end", interval.high, counts->expected.high);
-    failures += unit_test_report("stats_wilson_interval()", is_inside != 0, name);
+    failures += unit_test_report("stats_wilson_interval()", is_inside, name);
   }
   return failures;
 }
@@ -209,10 +210,10 @@ static int check_cases(void) {
  * @param size_t trials
  *   The number of trials.
  *
- * @return int
- *   1 when it does, otherwise 0.
+ * @return bool
+ *   true when it does; otherwise false.
  */
-static int holds_proportion(size_t successes, size_t trials) {
+static bool has_proportion(size_t successes, size_t trials) {
   struct interval interval = interval_of(successes, trials);
   double proportion = (double)successes / (double)trials;
   return interval.low <= proportion && proportion <= interval.high;
@@ -227,15 +228,15 @@ static int holds_proportion(size_t successes, size_t trials) {
  * @param size_t trials
  *   The number of trials.
  *
- * @return int
- *   1 when they are, otherwise 0.
+ * @return bool
+ *   true when they are; otherwise false.
  */
-static int is_mirrored(size_t successes, size_t trials) {
+static bool is_mirrored(size_t successes, size_t trials) {
   struct interval of_successes = interval_of(successes, trials);
   struct interval of_failures = interval_of(trials - successes, trials);
-  int is_low_close = unit_test_is_close(of_successes.low, 1.0 - of_failures.high, RELATIVE_TOLERANCE);
-  int is_high_close = unit_test_is_close(of_successes.high, 1.0 - of_failures.low, RELATIVE_TOLERANCE);
-  return is_low_close != 0 && is_high_close != 0;
+  bool is_low_close = unit_test_is_close(of_successes.low, 1.0 - of_failures.high, RELATIVE_TOLERANCE);
+  bool is_high_close = unit_test_is_close(of_successes.high, 1.0 - of_failures.low, RELATIVE_TOLERANCE);
+  return is_low_close && is_high_close;
 }
 
 /**
@@ -246,10 +247,10 @@ static int is_mirrored(size_t successes, size_t trials) {
  * @param size_t trials
  *   The number of trials.
  *
- * @return int
- *   1 when they do, otherwise 0.
+ * @return bool
+ *   true when they do; otherwise false.
  */
-static int is_narrower_with_more_trials(size_t successes, size_t trials) {
+static bool is_narrower_with_more_trials(size_t successes, size_t trials) {
   struct interval interval = interval_of(successes, trials);
   struct interval of_twice = interval_of(2 * successes, 2 * trials);
   double width = interval.high - interval.low;
@@ -267,19 +268,19 @@ static int is_narrower_with_more_trials(size_t successes, size_t trials) {
  *   The number of failed checks.
  */
 static int check_every_number_of_successes(size_t trials) {
-  int is_held = 1;
-  int is_alike = 1;
-  int is_narrower = 1;
+  bool has_its_proportion = true;
+  bool is_alike = true;
+  bool is_narrower = true;
   for (size_t successes = 0; successes <= trials; successes++) {
-    is_held = is_held != 0 && holds_proportion(successes, trials);
-    is_alike = is_alike != 0 && is_mirrored(successes, trials);
-    is_narrower = is_narrower != 0 && is_narrower_with_more_trials(successes, trials);
+    has_its_proportion = has_its_proportion && has_proportion(successes, trials);
+    is_alike = is_alike && is_mirrored(successes, trials);
+    is_narrower = is_narrower && is_narrower_with_more_trials(successes, trials);
   }
   char group[NAME_SIZE];
   snprintf(group, sizeof(group), "stats_wilson_interval(), %zu trials", trials);
-  int failures = unit_test_report(group, is_held != 0, "each interval holds its proportion");
-  failures += unit_test_report(group, is_alike != 0, "failures and successes are treated alike");
-  failures += unit_test_report(group, is_narrower != 0, "twice as many trials give a narrower interval");
+  int failures = unit_test_report(group, has_its_proportion, "each interval holds its proportion");
+  failures += unit_test_report(group, is_alike, "failures and successes are treated alike");
+  failures += unit_test_report(group, is_narrower, "twice as many trials give a narrower interval");
   return failures;
 }
 
@@ -292,18 +293,18 @@ static int check_every_number_of_successes(size_t trials) {
 static int check_refusals(void) {
   double low = UNTOUCHED;
   double high = UNTOUCHED;
-  int no_trials = stats_wilson_interval(0, 0, &low, &high);
-  int too_many = stats_wilson_interval(5, 3, &low, &high);
-  int no_low = stats_wilson_interval(1, 10, NULL, &high);
-  int no_high = stats_wilson_interval(1, 10, &low, NULL);
-  int one_place = stats_wilson_interval(1, 10, &low, &low);
-  int is_untouched = low == UNTOUCHED && high == UNTOUCHED;
-  int failures = unit_test_report("stats_wilson_interval()", no_trials == 1, "no trials are refused");
-  failures += unit_test_report("stats_wilson_interval()", too_many == 1, "more successes than trials are refused");
-  failures += unit_test_report("stats_wilson_interval()", no_low == 1, "no place for the lower end is refused");
-  failures += unit_test_report("stats_wilson_interval()", no_high == 1, "no place for the upper end is refused");
-  failures += unit_test_report("stats_wilson_interval()", one_place == 1, "one place for both ends is refused");
-  failures += unit_test_report("stats_wilson_interval()", is_untouched != 0, "a refused call writes nothing");
+  enum stats_status no_trials = stats_wilson_interval(0, 0, &low, &high);
+  enum stats_status too_many = stats_wilson_interval(5, 3, &low, &high);
+  enum stats_status no_low = stats_wilson_interval(1, 10, NULL, &high);
+  enum stats_status no_high = stats_wilson_interval(1, 10, &low, NULL);
+  enum stats_status one_place = stats_wilson_interval(1, 10, &low, &low);
+  bool is_untouched = (low == UNTOUCHED && high == UNTOUCHED);
+  int failures = unit_test_report("stats_wilson_interval()", no_trials == STATS_BAD_ARGUMENT, "no trials are refused");
+  failures += unit_test_report("stats_wilson_interval()", too_many == STATS_BAD_ARGUMENT, "more successes than trials are refused");
+  failures += unit_test_report("stats_wilson_interval()", no_low == STATS_BAD_ARGUMENT, "no place for the lower end is refused");
+  failures += unit_test_report("stats_wilson_interval()", no_high == STATS_BAD_ARGUMENT, "no place for the upper end is refused");
+  failures += unit_test_report("stats_wilson_interval()", one_place == STATS_BAD_ARGUMENT, "one place for both ends is refused");
+  failures += unit_test_report("stats_wilson_interval()", is_untouched, "a refused call writes nothing");
   return failures;
 }
 

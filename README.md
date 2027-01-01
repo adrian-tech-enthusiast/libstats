@@ -35,6 +35,8 @@ simulations. The statistics follow published papers, such as
   the observed value, and that value as one of the results. It sees a tie also when the last bits
   differ. A simulation without a result (a `NaN`) gives no p-value. `stats_monte_carlo_p_values()`
   does it for several tests, whose simulated values stand in one array.
+- **A reason for each refusal:** a function that refuses a call says why, and there is a sentence
+  for each reason.
 - **No allocation and no state:** every function only calculates, with `double`, or exactly with
   whole numbers.
 
@@ -58,7 +60,7 @@ What is different:
 - Section 4 of Phipson and Smyth assumes that no two values are equal. `stats_monte_carlo_p_value()`
   counts a value that is equal, or closer than your tolerance.
 
-Three functions follow no paper. `stats_combinations()` computes the definition of C(n, k),
+The others follow no paper: `stats_combinations()` computes the definition of C(n, k),
 `stats_next_combination()` takes the combinations in the order of a dictionary, and
 `stats_pool_bins()` fills one pool of bins after the other.
 
@@ -68,14 +70,14 @@ You need a C11 compiler, such as `gcc` or `clang`. This library comes first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.3.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.3.0) or later | tells whether results would be written over what they are made from |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | 4.0.0 or later | tells whether results would be written over what they are made from |
 
 The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program that
 uses libstats doesn't need it:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.9.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.9.0) or later | answers small questions about numbers |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | 2.0.0 or later | answers small questions about numbers |
 
 The library allocates nothing.
 
@@ -88,12 +90,14 @@ The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libstats/releases). These commands install
 version 2.6.0:
 
-1. Download the library and its header:
+1. Download the library and its two headers:
 
    ```bash
    VERSION=v2.6.0
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libstats/releases/download/$VERSION/libstats.so -o /usr/local/lib/libstats.so
-   sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libstats/$VERSION/include/stats.h -o /usr/local/include/stats.h
+   for header in stats stats_status_codes; do
+     sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libstats/$VERSION/include/$header.h -o /usr/local/include/$header.h
+   done
    ```
 
 2. Tell the system where it is. The second command prints the path when it is found:
@@ -122,6 +126,7 @@ It counts the combinations of 6 out of 49, and computes a chi-square statistic o
 
 ```c
 #include <stdio.h>
+#include <stdlib.h>
 #include <stats.h>
 
 int main(void) {
@@ -133,7 +138,7 @@ int main(void) {
   const double expected[] = {4.0, 4.0};
   double chi_square = stats_chi_square(observed, expected, 2);
   printf("chi-square = %.1f\n", chi_square);
-  return 0;
+  return EXIT_SUCCESS;
 }
 ```
 
@@ -150,6 +155,7 @@ A game was won with 9 points, and ten simulated games had the points below:
 
 ```c
 #include <stdio.h>
+#include <stdlib.h>
 #include <stats.h>
 
 int main(void) {
@@ -157,15 +163,15 @@ int main(void) {
 
   // 90 percent of the simulated games had this many points or fewer.
   double percentile = 0.0;
-  if (stats_percentile(simulated, 10, 90, &percentile) != 0) {
-    return 1;
+  if (stats_percentile(90, simulated, 10, &percentile) != STATS_OK) {
+    return EXIT_FAILURE;
   }
   printf("90th percentile = %.1f\n", percentile);
 
   // How often chance alone gives 9 points or more.
   double p_value = stats_monte_carlo_p_value(9.0, simulated, 10, 1e-9);
   printf("p-value = %.3f\n", p_value);
-  return 0;
+  return EXIT_SUCCESS;
 }
 ```
 
@@ -183,6 +189,7 @@ are places in the array, so the largest one is 3:
 
 ```c
 #include <stdio.h>
+#include <stdlib.h>
 #include <stats.h>
 
 int main(void) {
@@ -195,7 +202,7 @@ int main(void) {
   }
 
   // Anything but the end is a mistake in the array.
-  return (step == STATS_STEP_END) ? 0 : 1;
+  return (step == STATS_STEP_END) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 ```
 
@@ -217,6 +224,7 @@ eight results stand in one array:
 
 ```c
 #include <stdio.h>
+#include <stdlib.h>
 #include <stats.h>
 
 int main(void) {
@@ -231,11 +239,11 @@ int main(void) {
     .simulation_count = 4,
   };
   double p_values[2];
-  if (stats_monte_carlo_p_values(points, &simulations, 1e-9, p_values) != 0) {
-    return 1;
+  if (stats_monte_carlo_p_values(points, &simulations, 1e-9, p_values) != STATS_OK) {
+    return EXIT_FAILURE;
   }
   printf("p-values = %.1f and %.1f\n", p_values[0], p_values[1]);
-  return 0;
+  return EXIT_SUCCESS;
 }
 ```
 
@@ -251,18 +259,20 @@ Three tests ran, and the second one is only reported. So the other two are adjus
 run:
 
 ```c
+#include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <stats.h>
 
 int main(void) {
   const double p_values[] = {0.01, 0.04, 0.03};
-  const int is_chosen[] = {1, 0, 1};
+  const bool is_chosen[] = {true, false, true};
   double adjusted[3] = {0.0};
-  if (stats_holm_adjust_chosen(p_values, is_chosen, 3, adjusted) != 0) {
-    return 1;
+  if (stats_holm_adjust_chosen(p_values, is_chosen, adjusted, 3) != STATS_OK) {
+    return EXIT_FAILURE;
   }
   printf("adjusted = %.2f and %.2f\n", adjusted[0], adjusted[2]);
-  return 0;
+  return EXIT_SUCCESS;
 }
 ```
 
@@ -278,18 +288,19 @@ Three machines fail within a year with the probabilities 10%, 20% and 50%, each 
 
 ```c
 #include <stdio.h>
+#include <stdlib.h>
 #include <stats.h>
 
 int main(void) {
   const double probabilities[] = {0.1, 0.2, 0.5};
   double chances[4];
-  if (stats_poisson_binomial(probabilities, 3, 3, chances) != 0) {
-    return 1;
+  if (stats_poisson_binomial(probabilities, 3, 3, chances) != STATS_OK) {
+    return EXIT_FAILURE;
   }
   for (size_t n = 0; n <= 3; n++) {
     printf("%zu fail: %.2f\n", n, chances[n]);
   }
-  return 0;
+  return EXIT_SUCCESS;
 }
 ```
 
@@ -302,6 +313,41 @@ It prints:
 3 fail: 0.01
 ```
 
+### Example 7: put bins together that expect too few
+
+With few expected counts in a bin, one count more or less moves the chi-square statistic far. So the
+bins are put together until each pool expects at least 5. The observed counts go into the same
+pools:
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <stats.h>
+
+int main(void) {
+  const double observed[] = {3.0, 1.0, 4.0, 8.0, 4.0};
+  double expected[] = {1.0, 4.0, 6.0, 7.0, 2.0};
+  size_t pools[5];
+  size_t pool_count = stats_pool_bins(expected, 5, 5.0, pools);
+  if (pool_count == 0) {
+    return EXIT_FAILURE;
+  }
+  double pooled[5] = {0.0};
+  for (size_t bin = 0; bin < 5; bin++) {
+    pooled[pools[bin]] += observed[bin];
+  }
+  double statistic = stats_chi_square(pooled, expected, pool_count);
+  printf("%zu pools, chi-square = %.2f\n", pool_count, statistic);
+  return EXIT_SUCCESS;
+}
+```
+
+It prints:
+
+```text
+3 pools, chi-square = 1.87
+```
+
 ### Compiling
 
 Save an example as `my_program.c`, and link it with the library:
@@ -312,211 +358,32 @@ gcc -o my_program my_program.c -lstats
 
 ## API
 
-Each function is described in [`include/stats.h`](include/stats.h). Those that write their result
-return a status: 0 is success, and 1 is a refused call, which writes nothing.
-`stats_next_combination()` has three answers, and `stats_pool_bins()` gives the number of pools,
-which is 0 for a refused call. No function prints anything.
+Each function is described in [`include/stats.h`](include/stats.h):
 
-### `stats_combinations()`
-
-```c
-size_t stats_combinations(size_t item_count, size_t chosen_count);
-```
-
-Returns C(n, k), the number of ways to choose k of n items.
-
-More chosen items than there are give 0; none and all of them give 1. For any other call, 0 means
-that C(n, k) doesn't fit in a `size_t`: the result is exact or refused, never a wrapped integer.
-
-### `stats_next_combination()`
-
-```c
-enum stats_step stats_next_combination(size_t *combination, size_t chosen_count, size_t largest);
-```
-
-Changes an array that holds a combination, different numbers with the smallest first, into the next
-one, as a dictionary orders them: 1 2 3 becomes 1 2 4. Write the first one yourself: 1, 2, ..., k
-for the numbers from 1 to n, with n as the largest, or 0, 1, ..., k − 1 for the places of an array
-with n items, with n − 1 as the largest.
-
-| Answer | What it means |
+| Function | What it does |
 |---|---|
-| `STATS_STEP_TAKEN` | the array holds the next combination |
-| `STATS_STEP_END` | the array still holds the last one |
-| `STATS_STEP_REFUSED` | the array holds no combination, and stays as it is |
+| `size_t stats_combinations(size_t item_count, size_t chosen_count)` | counts the ways to choose some of the items: C(n, k); 0 when it doesn't fit in a `size_t` |
+| `enum stats_step stats_next_combination(size_t *combination, size_t chosen_count, size_t largest)` | goes from one combination to the next, as a dictionary orders them |
+| `double stats_chi_square(const double *observed, const double *expected, size_t count)` | gives Pearson's chi-square statistic; NaN for a wrong call |
+| `size_t stats_pool_bins(double *expected, size_t bin_count, double least_expected, size_t *pools_out)` | puts neighboring bins together, until each pool expects enough, and gives the number of pools; 0 for a wrong call |
+| `enum stats_status stats_holm_adjust(const double *p_values, double *adjusted_out, size_t count)` | adjusts the p-values of several tests with Holm's procedure |
+| `enum stats_status stats_holm_adjust_chosen(const double *p_values, const bool *is_chosen, double *adjusted_out, size_t count)` | does it for some of the tests, as if there were no others |
+| `enum stats_status stats_wilson_interval(size_t successes, size_t trials, double *low_out, double *high_out)` | gives Wilson's interval of a proportion, at 95% confidence |
+| `enum stats_status stats_percentile(double percent, const double *values, size_t count, double *percentile_out)` | finds a percentile by the nearest rank |
+| `enum stats_status stats_poisson_binomial(const double *probabilities, size_t count, size_t largest_event_count, double *chances_out)` | gives the chances that none, one, two or more events come |
+| `double stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance)` | compares a result with simulated ones: (1 + b) / (1 + count); NaN for a wrong call |
+| `enum stats_status stats_monte_carlo_p_values(const double *observed, const struct stats_simulations *simulations, double tie_tolerance, double *p_values_out)` | does it for several tests |
 
-A NULL array, a number that isn't above the one before it, and one above the largest are refused.
-`chosen_count == 0` has only the empty combination, so the first step is the end, also with NULL.
+The header also has these types:
 
-### `stats_chi_square()`
-
-```c
-double stats_chi_square(const double *observed, const double *expected, size_t count);
-```
-
-Returns Pearson's chi-square statistic over the bins, the sum of (O − E)² / E, one term per bin.
-
-`count == 0` gives 0, the empty sum, whatever the arrays. A NULL array with bins to read, or a
-negative or non-finite observed or expected count, gives `NAN`, never the perfect fit's 0. A bin
-with an expected count of 0 contributes 0 when its observed count is 0, and gives `INFINITY` when
-its observed count is above 0. A statistic that doesn't fit in a `double` is `INFINITY` too, and so
-is one with a difference of more than about 1.3e154, whose square doesn't fit. A difference of less
-than about 1.5e-162 adds 0.
-
-### `stats_pool_bins()`
-
-```c
-size_t stats_pool_bins(double *expected, size_t bin_count, double least_expected, size_t *pools_out);
-```
-
-Puts neighboring bins together, until each pool of them expects at least `least_expected`, and
-returns the number of pools. With few expected counts in a bin, one count more or less moves the
-chi-square statistic far; 5 is the usual least count.
-
-A pool takes one bin after the other, from the first to the last, as long as it expects fewer. When
-the last pool still expects fewer, its sum goes to the pool before it. Afterwards, the first places
-of `expected` have the counts of the pools, and `pools_out` has the pool of each bin, from 0.
-
-A sum that is below the least count only because it is rounded counts as enough: 0.1, 0.2, 4.1 and
-0.6 fill a pool of 5, although a `double` makes 4.999999999999999 of them.
-
-Put the observed counts together the same way, and give both arrays to `stats_chi_square()`:
-
-```c
-const double observed[] = {3.0, 1.0, 4.0, 8.0, 4.0};
-double expected[] = {1.0, 4.0, 6.0, 7.0, 2.0};
-size_t pools[5];
-size_t pool_count = stats_pool_bins(expected, 5, 5.0, pools); // 3 pools, which expect 5, 6 and 9.
-double statistic = NAN;
-
-// Without a pool, nothing was written to pools, and there is no statistic.
-if (pool_count > 0) {
-  double pooled[5] = {0.0};
-  for (size_t bin = 0; bin < 5; bin++) {
-    pooled[pools[bin]] += observed[bin]; // 4, 4 and 12.
-  }
-  statistic = stats_chi_square(pooled, expected, pool_count);
-}
-```
-
-When all bins together expect fewer than `least_expected`, there is one pool. No bin, a NULL array,
-an expected count or a least one that is negative or not finite, counts whose sum is above
-`DBL_MAX / 2`, and two arrays that overlap give 0, and nothing is written. So look
-at the 0 before you read `pools`. `stats_chi_square()` gives 0 for no pool, which looks like a
-perfect fit.
-
-### `stats_holm_adjust()`
-
-```c
-int stats_holm_adjust(const double *p_values, size_t count, double *adjusted_out);
-```
-
-Writes Holm's (1979) adjusted p-values of a family of tests, in the input's order, and returns 0.
-Each test's adjusted p-value is the largest of (count − k) · w over the p-values w at or below its
-own, k the number of p-values strictly below w, capped at 1: the step-down form with ties, so equal
-p-values get equal adjusted ones.
-
-Nothing is sorted: the function goes through all p-values twice for each test, so four times as many
-tests take sixteen times as long. On a PC, 10,000 tests take less than a second, and 40,000 take
-some seconds.
-
-`count == 0` gives success and writes nothing, whatever the arrays. A p-value outside [0, 1] or NaN,
-a NULL array with tests to read, a NULL output, and an output that overlaps the input are refused.
-
-### `stats_holm_adjust_chosen()`
-
-```c
-int stats_holm_adjust_chosen(const double *p_values, const int *is_chosen, size_t count, double *adjusted_out);
-```
-
-Writes the adjusted p-values of the chosen tests, those with another number than 0 in `is_chosen`,
-as if there were no other tests, and returns 0. `count` is the number of all tests. The p-value of a
-test that isn't chosen is never read, and its place in `adjusted_out` stays as it is.
-
-`count == 0`, and a choice without a test, give success and write nothing. A chosen p-value outside
-[0, 1] or NaN, a NULL array with tests, and an output that overlaps an input are refused.
-
-### `stats_wilson_interval()`
-
-```c
-int stats_wilson_interval(size_t successes, size_t trials, double *low_out, double *high_out);
-```
-
-Writes the two ends of the Wilson score interval of a binomial proportion at 95% confidence, and
-returns 0. With z the 97.5% quantile of the normal distribution, `1.959963984540054`, they are
-center ± half-width, and both are in [0, 1].
-
-0 trials, more successes than trials, a NULL output and one place for both ends are refused.
-
-### `stats_percentile()`
-
-```c
-int stats_percentile(const double *values, size_t count, double percent, double *percentile_out);
-```
-
-Writes the k-th smallest value, with k = percent · count / 100 rounded up, and returns 0: the
-nearest rank. The array stays as it is.
-
-The percentile is from 0.001 to 100, with at most three decimals, so 2.5 and 97.5 are the ends of a
-95% interval. 0 values, any other percentile, a value that isn't finite and a NULL pointer are
-refused.
-
-### `stats_poisson_binomial()`
-
-```c
-int stats_poisson_binomial(const double *probabilities, size_t count, size_t largest_event_count, double *chances_out);
-```
-
-Writes the chances that 0, 1, 2, ..., `largest_event_count` of the events come, and returns 0. Each
-of the `count` events has a probability of its own, and they are independent of each other. This is
-the Poisson binomial distribution; with events of one probability, it is the binomial one.
-
-`chances_out` needs `largest_event_count + 1` places. With `count` or more as the largest number,
-all chances together are 1, but for the rounding, and more than `count` events have the chance 0.
-With a smaller number, the missing part is the chance that more events come.
-
-The events are added one after the other, and nothing is subtracted from a chance. So each one is
-right to about 2 · `count` · `DBL_EPSILON` of itself; only below about 1e-300 it loses digits.
-
-`count == 0` gives the chance 1 for no event, whatever the array. A probability outside [0, 1] or
-NaN, a NULL array with events, a NULL output, an output that overlaps the input, and arrays whose
-bytes don't fit in a `size_t` are refused.
-
-### `stats_monte_carlo_p_value()`
-
-```c
-double stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance);
-```
-
-Returns (1 + b) / (count + 1), with b the number of simulated values at or above the observed one,
-or at most `tie_tolerance` · max(1, |observed|) below it (Davison and Hinkley, 1997; Phipson and
-Smyth, 2010).
-
-`count == 0` gives 1, whatever the array. A NULL array with values to read, an observed or a
-simulated NaN, and a tolerance that is negative or not finite give `NAN`. So does a tolerance that
-is too large for a finite observed value: its product with max(1, |observed|) has to fit in a
-`double`.
-
-### `stats_monte_carlo_p_values()`
-
-```c
-int stats_monte_carlo_p_values(const double *observed, const struct stats_simulations *simulations, double tie_tolerance, double *p_values_out);
-```
-
-Writes the p-value of each test, the one that `stats_monte_carlo_p_value()` gives, and returns 0.
-`struct stats_simulations` describes the simulated values of all tests:
-
-| Field | What it is |
+| Name | What it is |
 |---|---|
-| `values` | the values, first all of test 0, then all of test 1; those of test t begin at `values[t * simulation_count]` |
-| `test_count` | the number of tests |
-| `simulation_count` | the number of simulations, which is the number of values of each test |
+| `enum stats_step` | What `stats_next_combination()` answers: `STATS_STEP_TAKEN`, `STATS_STEP_END` or `STATS_STEP_REFUSED`. |
+| `struct stats_simulations` | The simulated values of several tests in one array. |
 
-A test with an observed or a simulated NaN gets `NAN`, and so does one whose observed value is too
-large for the tolerance, as above. The other tests get their p-values. A tolerance that is negative
-or not finite, a NULL pointer with something to read or to write, an output that overlaps an input,
-and arrays whose bytes don't fit in a `size_t` are refused.
-`test_count == 0` gives success and writes nothing.
+[`include/stats_status_codes.h`](include/stats_status_codes.h) has every reason for a refused call,
+and `stats_status_text()`, which gives the sentence for one. Nothing is written then. No function
+prints anything.
 
 ## How it is built
 
@@ -532,11 +399,13 @@ Each file in `src/` has one subject, and no file calls another one:
 | `percentile.c` | finds a percentile without sorting |
 | `poisson_binomial.c` | gives the chances of how many events come |
 | `p_value.c` | compares a result with simulated ones, for one test or for several |
+| `status_codes.c` | the sentence for each status |
 
 What they share comes from other libraries.
 [libnum](https://github.com/adrian-tech-enthusiast/libnum) has the questions about numbers, such as
 whether one is finite and not negative. It is one header, so its functions are compiled into this
-library. `allocator_blocks_overlap()` of liballocator tells whether two arrays share a byte.
+library. `allocator_are_apart()` of liballocator tells whether results would share a byte
+with what is read.
 
 Holm's procedure stands once in `holm.c`, for a family of tests. For `stats_holm_adjust()`, the
 family is every test, and for `stats_holm_adjust_chosen()` the chosen ones.
