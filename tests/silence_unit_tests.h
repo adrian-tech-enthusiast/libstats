@@ -21,12 +21,14 @@
 #ifndef SILENCE_UNIT_TESTS_H
 #define SILENCE_UNIT_TESTS_H
 
+#include <stddef.h>
+
 /**
  * Run the test that a refused call leaves the standard error empty.
  *
- * @return int
- *   EXIT_SUCCESS when every check passed, otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of checks that failed.
  */
-int run_silence_unit_tests(void);
+size_t run_silence_unit_tests(void);
 
 #endif // SILENCE_UNIT_TESTS_H

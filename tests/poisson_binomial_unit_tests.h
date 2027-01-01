@@ -21,12 +21,14 @@
 #ifndef POISSON_BINOMIAL_UNIT_TESTS_H
 #define POISSON_BINOMIAL_UNIT_TESTS_H
 
+#include <stddef.h>
+
 /**
  * Run the unit tests of stats_poisson_binomial().
  *
- * @return int
- *   EXIT_SUCCESS when every check passed, otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failed checks.
  */
-int run_poisson_binomial_unit_tests(void);
+size_t run_poisson_binomial_unit_tests(void);
 
 #endif // POISSON_BINOMIAL_UNIT_TESTS_H

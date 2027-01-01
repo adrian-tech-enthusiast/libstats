@@ -21,12 +21,14 @@
 #ifndef CHI_SQUARE_UNIT_TESTS_H
 #define CHI_SQUARE_UNIT_TESTS_H
 
+#include <stddef.h>
+
 /**
  * Run the unit tests of stats_chi_square().
  *
- * @return int
- *   EXIT_SUCCESS when every check passed, otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failed checks.
  */
-int run_chi_square_unit_tests(void);
+size_t run_chi_square_unit_tests(void);
 
 #endif // CHI_SQUARE_UNIT_TESTS_H

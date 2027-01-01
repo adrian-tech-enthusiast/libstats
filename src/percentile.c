@@ -22,6 +22,7 @@
 #include <float.h>
 #include <limits.h>
 #include <math.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -150,10 +151,10 @@ static struct place_range find_place_range(const double *values, size_t count) {
  * @param struct place_range range
  *   The range.
  *
- * @return int
- *   1 when all are finite, otherwise 0.
+ * @return bool
+ *   true when all are finite, otherwise false.
  */
-static int is_range_finite(struct place_range range) {
+static bool is_range_finite(struct place_range range) {
   double smallest = value_at_place(range.lowest);
   double largest = value_at_place(range.highest);
   return isfinite(smallest) && isfinite(largest);
@@ -211,7 +212,7 @@ static size_t percentile_rank(size_t count, uint64_t thousandths) {
 }
 
 /**
- * Find the value of a rank. It is at the first place with at least `rank` values up to
+ * Find the value of a rank. It is at the first place with at least "rank" values up to
  * it.
  *
  * @param const double *values
@@ -244,19 +245,23 @@ static double find_value_of_rank(const double *values, size_t count, size_t rank
 }
 
 /** {@inheritdoc} */
-int stats_percentile(const double *values, size_t count, double percent, double *percentile_out) {
-  if (values == NULL || percentile_out == NULL || count == 0) {
-    return 1;
+enum stats_status stats_percentile(double percent, const double *values, size_t count, double *percentile_out) {
+  if (percentile_out == NULL) {
+    return STATS_BAD_ARGUMENT;
   }
   uint64_t thousandths = percent_in_thousandths(percent);
-  if (thousandths == 0) {
-    return 1;
+  double percentile = (double)NAN;
+  enum stats_status status = STATS_BAD_ARGUMENT;
+  if (values != NULL && count > 0 && thousandths > 0) {
+    struct place_range range = find_place_range(values, count);
+    status = is_range_finite(range) ? STATS_OK : STATS_NOT_FINITE;
+    if (status == STATS_OK) {
+      size_t rank = percentile_rank(count, thousandths);
+      percentile = find_value_of_rank(values, count, rank, range);
+    }
   }
-  struct place_range range = find_place_range(values, count);
-  if (!is_range_finite(range)) {
-    return 1;
-  }
-  size_t rank = percentile_rank(count, thousandths);
-  *percentile_out = find_value_of_rank(values, count, rank, range);
-  return 0;
+
+  // It is written last, because it may be a place in the array.
+  *percentile_out = percentile;
+  return status;
 }

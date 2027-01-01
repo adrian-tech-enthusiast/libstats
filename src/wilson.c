@@ -34,12 +34,13 @@
 #define WILSON_Z_95_SQUARED (WILSON_Z_95 * WILSON_Z_95)
 
 /** {@inheritdoc} */
-int stats_wilson_interval(size_t successes, size_t trials, double *low_out, double *high_out) {
-  if (low_out == NULL || high_out == NULL || low_out == high_out) {
-    return 1;
+enum stats_status stats_wilson_interval(size_t successes, size_t trials, struct stats_interval *interval_out) {
+  if (interval_out == NULL) {
+    return STATS_BAD_ARGUMENT;
   }
+  *interval_out = (struct stats_interval){.low = (double)NAN, .high = (double)NAN};
   if (trials == 0 || successes > trials) {
-    return 1;
+    return STATS_BAD_ARGUMENT;
   }
 
   // The formula of the header, with its names (Wilson 1927).
@@ -52,10 +53,10 @@ int stats_wilson_interval(size_t successes, size_t trials, double *low_out, doub
 
   // Without a success, or with successes only, one end is exactly 0 or 1, and rounding
   // would leave it a last bit beside that.
-  *low_out = (successes == 0) ? 0.0 : (center - half_width);
+  interval_out->low = (successes == 0) ? 0.0 : (center - half_width);
 
   // With many trials and few failures, rounding can lift the upper end over 1. The lower
   // end can't fall below 0: with a success, it is at least 6% of the center.
-  *high_out = (successes == trials) ? 1.0 : fmin(center + half_width, 1.0);
-  return 0;
+  interval_out->high = (successes == trials) ? 1.0 : fmin(center + half_width, 1.0);
+  return STATS_OK;
 }

@@ -18,41 +18,12 @@
  * @brief Give the chances of how many events come, when each one has a probability of its own.
  */
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <allocator.h>
-#include <allocator_size.h>
+#include <allocator_overlap.h>
 #include <num.h>
 #include "../include/stats.h"
-
-/**
- * Tell whether the chances can be written without a change of the probabilities.
- *
- * @param const double *probabilities
- *   The probabilities. NULL shares nothing.
- * @param size_t count
- *   The number of probabilities.
- * @param const double *chances
- *   The place for the chances.
- * @param size_t largest_event_count
- *   The last place that is written, which is one less than their number.
- *
- * @return int
- *   1 when they can. 0 when the two arrays overlap, or when the bytes of one of them don't fit
- *   in a size_t.
- */
-static int arrays_are_apart(const double *probabilities, size_t count, const double *chances, size_t largest_event_count) {
-  size_t probabilities_size = allocator_size_multiply(count, sizeof(*probabilities));
-  size_t chance_count = allocator_size_add(largest_event_count, 1);
-  size_t chances_size = allocator_size_multiply(chance_count, sizeof(*chances));
-
-  // SIZE_MAX says that a size doesn't fit. A block of so many bytes overlaps every other one, so
-  // it is refused below. Only without events there is no other one.
-  if (chances_size == SIZE_MAX) {
-    return 0;
-  }
-  return !allocator_blocks_overlap(probabilities, probabilities_size, chances, chances_size);
-}
 
 /**
  * Add one event to the chances. Afterwards, n events came in two ways: n of the others and not
@@ -75,21 +46,51 @@ static void add_event(double probability, double *chances, size_t largest_event_
   chances[0] *= missing_probability;
 }
 
-/** {@inheritdoc} */
-int stats_poisson_binomial(const double *probabilities, size_t count, size_t largest_event_count, double *chances_out) {
-  if ((probabilities == NULL && count > 0) || chances_out == NULL) {
-    return 1;
+/**
+ * Tell whether every array that has something to read or to write is there, and whether the chances
+ * can be written without a change of the probabilities.
+ *
+ * @param const double *probabilities
+ *   The probabilities.
+ * @param size_t event_count
+ *   How many there are.
+ * @param const double *chances
+ *   The place for the chances.
+ * @param size_t chance_count
+ *   How many there are.
+ *
+ * @return bool
+ *   true when both are so; otherwise false.
+ */
+static bool are_arrays_right(const double *probabilities, size_t event_count, const double *chances, size_t chance_count) {
+  if (probabilities == NULL && event_count > 0) {
+    return false;
   }
-  if (!arrays_are_apart(probabilities, count, chances_out, largest_event_count) || !num_are_probabilities(probabilities, count)) {
-    return 1;
+  if (chances == NULL || chance_count == 0) {
+    return false;
+  }
+  const struct allocator_block blocks[] = {allocator_read_doubles(probabilities, event_count), allocator_written_doubles(chances, chance_count)};
+
+  // Without an event, there is no other array that a list of too many chances could share a byte
+  // with.
+  return blocks[1].size != SIZE_MAX && allocator_are_apart(blocks, sizeof(blocks) / sizeof(blocks[0]));
+}
+
+/** {@inheritdoc} */
+enum stats_status stats_poisson_binomial(const double *probabilities, size_t event_count, double *chances_out, size_t chance_count) {
+  if (!are_arrays_right(probabilities, event_count, chances_out, chance_count)) {
+    return STATS_BAD_ARGUMENT;
+  }
+  if (!num_are_probabilities(probabilities, event_count)) {
+    return STATS_NO_PROBABILITY;
   }
 
   // Without an event, it is certain that none comes.
-  num_fill(0.0, chances_out, largest_event_count + 1);
+  num_clear(chances_out, chance_count);
   chances_out[0] = 1.0;
-  for (size_t i = 0; i < count; i++) {
-    size_t most_so_far = num_smaller_size(i + 1, largest_event_count);
+  for (size_t i = 0; i < event_count; i++) {
+    size_t most_so_far = num_smaller_size(i + 1, chance_count - 1);
     add_event(probabilities[i], chances_out, most_so_far);
   }
-  return 0;
+  return STATS_OK;
 }

@@ -18,10 +18,10 @@
  * @brief The unit tests of stats_next_combination().
  */
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <test.h>
 #include "../include/stats.h"
@@ -129,10 +129,10 @@ static void write_first(size_t smallest, size_t chosen_count, size_t *combinatio
  * @param size_t largest
  *   The largest number, at least smallest + 2.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_order(size_t smallest, size_t largest) {
+static size_t check_order(size_t smallest, size_t largest) {
   size_t combination[3];
   write_first(smallest, 3, combination);
   enum stats_step step = STATS_STEP_TAKEN;
@@ -140,15 +140,15 @@ static int check_order(size_t smallest, size_t largest) {
   for (size_t first = smallest; first <= largest; first++) {
     for (size_t second = first + 1; second <= largest; second++) {
       for (size_t third = second + 1; third <= largest; third++) {
-        int is_same = combination[0] == first && combination[1] == second && combination[2] == third;
-        mismatches += (step == STATS_STEP_TAKEN && is_same != 0) ? 0 : 1;
+        bool is_same = (combination[0] == first && combination[1] == second && combination[2] == third);
+        mismatches += (step == STATS_STEP_TAKEN && is_same) ? 0 : 1;
         step = stats_next_combination(combination, 3, largest);
       }
     }
   }
   char name[NAME_SIZE];
   snprintf(name, sizeof(name), "3 of the numbers from %zu to %zu come as from nested loops (%zu mismatches)", smallest, largest, mismatches);
-  return unit_test_report("stats_next_combination()", mismatches == 0 && step == STATS_STEP_END, name);
+  return unit_test_report("stats_next_combination()", name, mismatches == 0 && step == STATS_STEP_END);
 }
 
 /**
@@ -177,43 +177,60 @@ static size_t count_walk(size_t smallest, size_t chosen_count, size_t largest) {
 }
 
 /**
+ * Give the number of combinations, without its status.
+ *
+ * @param size_t item_count
+ *   The number of items.
+ * @param size_t chosen_count
+ *   How many of them are chosen.
+ *
+ * @return size_t
+ *   The number. 0 when there is none.
+ */
+static size_t ways_to_choose(size_t item_count, size_t chosen_count) {
+  size_t combinations = 0;
+  enum stats_status status = stats_combinations(item_count, chosen_count, &combinations);
+  return (status == STATS_OK) ? combinations : 0;
+}
+
+/**
  * Check that the walks through some items have as many combinations as stats_combinations()
  * gives, for each number of chosen ones: with the numbers from 1, and with the places from 0.
  *
  * @param size_t item_count
  *   The number of items, from 1 to MOST_ITEMS.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_counts(size_t item_count) {
+static size_t check_counts(size_t item_count) {
   size_t mismatches = 0;
   for (size_t k = 0; k <= item_count; k++) {
-    size_t expected = stats_combinations(item_count, k);
+    size_t expected = ways_to_choose(item_count, k);
     size_t numbers = count_walk(1, k, item_count);
     size_t places = count_walk(0, k, item_count - 1);
     mismatches += (numbers == expected && places == expected) ? 0 : 1;
   }
   char name[NAME_SIZE];
   snprintf(name, sizeof(name), "all ways to choose some of %zu items are gone through (%zu mismatches)", item_count, mismatches);
-  return unit_test_report("stats_next_combination()", mismatches == 0, name);
+  return unit_test_report("stats_next_combination()", name, mismatches == 0);
 }
 
 /**
  * Take every step of the table, and compare what comes of it.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_steps(void) {
-  int failures = 0;
+static size_t check_steps(void) {
+  size_t failures = 0;
   for (size_t i = 0; i < sizeof(step_cases) / sizeof(step_cases[0]); i++) {
     const struct step_case *known = &step_cases[i];
     size_t combination[3];
     memcpy(combination, known->before, sizeof(combination));
     enum stats_step step = stats_next_combination(combination, 3, known->largest);
-    int is_expected = (memcmp(combination, known->after, sizeof(combination)) == 0);
-    failures += unit_test_report("stats_next_combination()", step == known->step && is_expected != 0, known->name);
+    bool is_expected = (memcmp(combination, known->after, sizeof(combination)) == 0);
+    failures += unit_test_report("stats_next_combination()", known->name, step == known->step && is_expected);
   }
   return failures;
 }
@@ -221,20 +238,20 @@ static int check_steps(void) {
 /**
  * Check the calls without an array.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_missing_array(void) {
+static size_t check_missing_array(void) {
   enum stats_step with_number = stats_next_combination(NULL, 1, 5);
   enum stats_step without_number = stats_next_combination(NULL, 0, 5);
-  int failures = unit_test_report("stats_next_combination()", with_number == STATS_STEP_REFUSED, "no array is refused");
-  failures += unit_test_report("stats_next_combination()", without_number == STATS_STEP_END, "the empty combination is the only one, also without an array");
+  size_t failures = unit_test_report("stats_next_combination()", "no array is refused", with_number == STATS_STEP_REFUSED);
+  failures += unit_test_report("stats_next_combination()", "the empty combination is the only one, also without an array", without_number == STATS_STEP_END);
   return failures;
 }
 
 /** {@inheritdoc} */
-int run_next_combination_unit_tests(void) {
-  int failures = check_steps();
+size_t run_next_combination_unit_tests(void) {
+  size_t failures = check_steps();
   failures += check_order(1, 7);
   failures += check_order(0, 6);
   failures += check_order(1, 3);
@@ -242,7 +259,7 @@ int run_next_combination_unit_tests(void) {
     failures += check_counts(item_count);
   }
   size_t large_count = count_walk(1, 5, 43);
-  failures += unit_test_report("stats_next_combination()", large_count == COMBINATIONS_5_OF_43, "5 of 43 numbers have 962598 combinations");
+  failures += unit_test_report("stats_next_combination()", "5 of 43 numbers have 962598 combinations", large_count == COMBINATIONS_5_OF_43);
   failures += check_missing_array();
-  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failures;
 }

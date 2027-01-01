@@ -19,6 +19,7 @@
  * them.
  */
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <num.h>
@@ -55,16 +56,18 @@ static size_t multiply_by_fraction(size_t value, size_t numerator, size_t denomi
   return reduced_value * reduced_numerator;
 }
 
-/** {@inheritdoc} */
-size_t stats_combinations(size_t item_count, size_t chosen_count) {
-  if (chosen_count > item_count) {
-    return 0;
-  }
-
-  // C(n, k) and C(n, n - k) are the same number, and the smaller one of k and n - k
-  // takes fewer steps: each step at least doubles the result then.
-  size_t left_count = item_count - chosen_count;
-  size_t step_count = num_smaller_size(chosen_count, left_count);
+/**
+ * Give C(n, k) step by step: C(n - k + 1, 1), C(n - k + 2, 2) and so on.
+ *
+ * @param size_t item_count
+ *   The number of items, n.
+ * @param size_t step_count
+ *   The smaller one of k and n - k: each step at least doubles the result then.
+ *
+ * @return size_t
+ *   The number, or 0 when it doesn't fit in a size_t.
+ */
+static size_t count_combinations(size_t item_count, size_t step_count) {
   size_t combinations = 1;
   for (size_t i = 1; i <= step_count; i++) {
     // C(m, i) = C(m - 1, i - 1) * m / i. The last m is n.
@@ -79,6 +82,24 @@ size_t stats_combinations(size_t item_count, size_t chosen_count) {
   return combinations;
 }
 
+/** {@inheritdoc} */
+enum stats_status stats_combinations(size_t item_count, size_t chosen_count, size_t *combinations_out) {
+  if (combinations_out == NULL) {
+    return STATS_BAD_ARGUMENT;
+  }
+  *combinations_out = 0;
+  if (chosen_count > item_count) {
+    return STATS_OK;
+  }
+
+  // C(n, k) and C(n, n - k) are the same number, and the smaller one of k and n - k takes fewer
+  // steps.
+  size_t left_count = item_count - chosen_count;
+  size_t step_count = num_smaller_size(chosen_count, left_count);
+  *combinations_out = count_combinations(item_count, step_count);
+  return (*combinations_out > 0) ? STATS_OK : STATS_TOO_LARGE;
+}
+
 /**
  * Tell whether an array holds a combination.
  *
@@ -89,13 +110,14 @@ size_t stats_combinations(size_t item_count, size_t chosen_count) {
  * @param size_t largest
  *   The largest number that a combination may have.
  *
- * @return int
- *   1 when each number is above the one before it, and none is above the largest; otherwise 0.
+ * @return bool
+ *   true when each number is above the one before it, and none is above the largest; otherwise
+ *   false.
  */
-static int holds_combination(const size_t *combination, size_t chosen_count, size_t largest) {
+static bool holds_combination(const size_t *combination, size_t chosen_count, size_t largest) {
   for (size_t i = 1; i < chosen_count; i++) {
     if (combination[i] <= combination[i - 1]) {
-      return 0;
+      return false;
     }
   }
   return combination[chosen_count - 1] <= largest;

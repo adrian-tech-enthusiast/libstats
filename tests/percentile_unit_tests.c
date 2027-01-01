@@ -24,9 +24,9 @@
 
 #include <float.h>
 #include <math.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <test.h>
 #include "../include/stats.h"
@@ -167,17 +167,17 @@ static const struct percentile_order_case percentile_order_cases[] = {
  * @param const struct percentile_answer *answer
  *   The number of values, the percentile and the expected value.
  *
- * @return int
- *   1 when both are right, otherwise 0.
+ * @return bool
+ *   true when both are right; otherwise false.
  */
-static int is_percentile_right(const double *values, const struct percentile_answer *answer) {
+static bool is_percentile_right(const double *values, const struct percentile_answer *answer) {
   double before[LARGEST_COUNT];
   size_t size = answer->count * sizeof(double);
   memcpy(before, values, size);
   double percentile = UNTOUCHED;
-  int status = stats_percentile(values, answer->count, answer->percent, &percentile);
+  enum stats_status status = stats_percentile(answer->percent, values, answer->count, &percentile);
   int difference = memcmp(before, values, size);
-  return status == 0 && percentile == answer->expected && difference == 0;
+  return status == STATS_OK && percentile == answer->expected && difference == 0;
 }
 
 /**
@@ -190,14 +190,14 @@ static int is_percentile_right(const double *values, const struct percentile_ans
  * @param const struct percentile_answer *answer
  *   The number of values, the percentile and the expected value.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_percentile(const char *order, const double *values, const struct percentile_answer *answer) {
-  int is_right = is_percentile_right(values, answer);
+static size_t check_percentile(const char *order, const double *values, const struct percentile_answer *answer) {
+  bool is_right = is_percentile_right(values, answer);
   char name[NAME_SIZE];
   snprintf(name, sizeof(name), "%g percent of %zu %s values is %g", answer->percent, answer->count, order, answer->expected);
-  return unit_test_report("stats_percentile()", is_right != 0, name);
+  return unit_test_report("stats_percentile()", name, is_right);
 }
 
 /**
@@ -206,10 +206,10 @@ static int check_percentile(const char *order, const double *values, const struc
  * @param const struct percentile_answer *answer
  *   The number of values, the percentile and the expected value.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_known_answer(const struct percentile_answer *answer) {
+static size_t check_known_answer(const struct percentile_answer *answer) {
   double rising[LARGEST_COUNT];
   double falling[LARGEST_COUNT];
   double mixed[LARGEST_COUNT];
@@ -219,7 +219,7 @@ static int check_known_answer(const struct percentile_answer *answer) {
     falling[answer->count - 1 - i] = value;
     mixed[(i * MIXING_STEP) % answer->count] = value;
   }
-  int failures = check_percentile("rising", rising, answer);
+  size_t failures = check_percentile("rising", rising, answer);
   failures += check_percentile("falling", falling, answer);
   failures += check_percentile("mixed", mixed, answer);
   return failures;
@@ -231,66 +231,69 @@ static int check_known_answer(const struct percentile_answer *answer) {
  * @param const struct percentile_order_case *values
  *   The array.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_order(const struct percentile_order_case *values) {
-  int is_right = 1;
+static size_t check_order(const struct percentile_order_case *values) {
+  bool is_right = true;
   for (size_t rank = 1; rank <= ORDERED_COUNT; rank++) {
     // Of five values, 20 percent is the smallest, and 100 percent the largest.
     struct percentile_answer answer = {.count = ORDERED_COUNT, .percent = 20.0 * (double)rank, .expected = values->sorted[rank - 1]};
-    is_right = is_right != 0 && is_percentile_right(values->values, &answer);
+    is_right = is_right && is_percentile_right(values->values, &answer);
   }
-  return unit_test_report("stats_percentile()", is_right != 0, values->name);
+  return unit_test_report("stats_percentile()", values->name, is_right);
 }
 
 /**
- * Check one refused call: it returns 1, and leaves the result as it was.
+ * Check one refused call: it says why, and the result is NaN.
  *
+ * @param double percent
+ *   The percentile.
  * @param const double *values
  *   The values.
  * @param size_t count
  *   Their number.
- * @param double percent
- *   The percentile.
+ * @param enum stats_status expected
+ *   The status.
  * @param const char *name
  *   What is refused.
  *
- * @return int
- *   0 when the call was refused, otherwise 1.
+ * @return size_t
+ *   0 when the check passed, otherwise 1.
  */
-static int check_refused(const double *values, size_t count, double percent, const char *name) {
+static size_t check_refused(double percent, const double *values, size_t count, enum stats_status expected, const char *name) {
   double percentile = UNTOUCHED;
-  int status = stats_percentile(values, count, percent, &percentile);
-  return unit_test_report("stats_percentile()", status == 1 && percentile == UNTOUCHED, name);
+  enum stats_status status = stats_percentile(percent, values, count, &percentile);
+  bool is_nan = isnan(percentile);
+  return unit_test_report("stats_percentile()", name, status == expected && is_nan);
 }
 
 /**
  * Check every call that must be refused.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_refusals(void) {
+static size_t check_refusals(void) {
   const double values[] = {1.0, 2.0, 3.0};
   const double with_nan[] = {1.0, 2.0, NAN};
   const double with_infinity[] = {INFINITY, 2.0, 3.0};
   const double with_negative_infinity[] = {1.0, -INFINITY, 3.0};
-  int failures = check_refused(NULL, 3, 50, "no array is refused");
-  failures += check_refused(values, 0, 50, "no values are refused");
-  failures += check_refused(values, 3, 0.0, "0 percent is refused");
-  failures += check_refused(values, 3, 0.0004, "a percentile that is rounded to 0 is refused");
-  failures += check_refused(values, 3, -1.0, "a negative percentile is refused");
-  failures += check_refused(values, 3, 100.001, "100.001 percent is refused");
-  failures += check_refused(values, 3, 97.4999, "a percentile with four decimals is refused");
-  failures += check_refused(values, 3, 100.0 * 0.07, "a percentile that a calculation left beside 7 is refused");
-  failures += check_refused(values, 3, NAN, "a percentile of NaN is refused");
-  failures += check_refused(values, 3, INFINITY, "an infinite percentile is refused");
-  failures += check_refused(with_nan, 3, 50, "NaN is refused");
-  failures += check_refused(with_infinity, 3, 50, "+infinity is refused");
-  failures += check_refused(with_negative_infinity, 3, 50, "-infinity is refused");
-  int status = stats_percentile(values, 3, 50, NULL);
-  failures += unit_test_report("stats_percentile()", status == 1, "no place for the result is refused");
+  size_t failures = check_refused(50, NULL, 3, STATS_BAD_ARGUMENT, "no array is refused");
+  failures += check_refused(50, values, 0, STATS_BAD_ARGUMENT, "no values are refused");
+  failures += check_refused(0.0, values, 3, STATS_BAD_ARGUMENT, "0 percent is refused");
+  failures += check_refused(0.0004, values, 3, STATS_BAD_ARGUMENT, "a percentile that is rounded to 0 is refused");
+  failures += check_refused(-1.0, values, 3, STATS_BAD_ARGUMENT, "a negative percentile is refused");
+  failures += check_refused(100.001, values, 3, STATS_BAD_ARGUMENT, "100.001 percent is refused");
+  failures += check_refused(97.4999, values, 3, STATS_BAD_ARGUMENT, "a percentile with four decimals is refused");
+  failures += check_refused(100.0 * 0.07, values, 3, STATS_BAD_ARGUMENT, "a percentile that a calculation left beside 7 is refused");
+  failures += check_refused(NAN, values, 3, STATS_BAD_ARGUMENT, "a percentile of NaN is refused");
+  failures += check_refused(INFINITY, values, 3, STATS_BAD_ARGUMENT, "an infinite percentile is refused");
+  failures += check_refused(50, with_nan, 3, STATS_NOT_FINITE, "NaN is refused");
+  failures += check_refused(50, with_infinity, 3, STATS_NOT_FINITE, "+infinity is refused");
+  failures += check_refused(50, with_negative_infinity, 3, STATS_NOT_FINITE, "-infinity is refused");
+  enum stats_status status = stats_percentile(50, values, 3, NULL);
+  failures += unit_test_report("stats_percentile()", "no place for the result is refused", status == STATS_BAD_ARGUMENT);
   return failures;
 }
 
@@ -298,66 +301,66 @@ static int check_refusals(void) {
  * Check that the result may be written into the array, over the very value that it is: a
  * smaller or a larger one that is written before the search is over changes the answer.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_output_in_array(void) {
+static size_t check_output_in_array(void) {
   double largest_first[] = {3.0, 1.0, 2.0};
   double smallest_first[] = {1.0, 3.0, 2.0};
-  int largest_status = stats_percentile(largest_first, 3, 100, &largest_first[0]);
-  int smallest_status = stats_percentile(smallest_first, 3, 1, &smallest_first[0]);
-  int is_largest_right = largest_status == 0 && largest_first[0] == 3.0;
-  int is_smallest_right = smallest_status == 0 && smallest_first[0] == 1.0;
-  int failures = unit_test_report("stats_percentile()", is_largest_right != 0, "the largest value may be written over itself");
-  failures += unit_test_report("stats_percentile()", is_smallest_right != 0, "the smallest value may be written over itself");
+  enum stats_status largest_status = stats_percentile(100, largest_first, 3, &largest_first[0]);
+  enum stats_status smallest_status = stats_percentile(1, smallest_first, 3, &smallest_first[0]);
+  bool is_largest_right = (largest_status == STATS_OK && largest_first[0] == 3.0);
+  bool is_smallest_right = (smallest_status == STATS_OK && smallest_first[0] == 1.0);
+  size_t failures = unit_test_report("stats_percentile()", "the largest value may be written over itself", is_largest_right);
+  failures += unit_test_report("stats_percentile()", "the smallest value may be written over itself", is_smallest_right);
   return failures;
 }
 
 /**
  * Check that every percentile with three decimals is accepted, from 0.001 to 100.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_every_percentile(void) {
+static size_t check_every_percentile(void) {
   static const double value = 5.0;
   size_t mismatches = 0;
   for (int thousandths = 1; thousandths <= 100000; thousandths++) {
     double percentile = UNTOUCHED;
-    int status = stats_percentile(&value, 1, thousandths / 1000.0, &percentile);
-    mismatches += (status == 0 && percentile == value) ? 0 : 1;
+    enum stats_status status = stats_percentile(thousandths / 1000.0, &value, 1, &percentile);
+    mismatches += (status == STATS_OK && percentile == value) ? 0 : 1;
   }
   char name[NAME_SIZE];
   snprintf(name, sizeof(name), "every percentile with three decimals is accepted (%zu mismatches)", mismatches);
-  return unit_test_report("stats_percentile()", mismatches == 0, name);
+  return unit_test_report("stats_percentile()", name, mismatches == 0);
 }
 
 /**
  * Check the known answers for an array with more than 100,000 values.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_many_values(void) {
+static size_t check_many_values(void) {
   static double values[MANY_VALUES];
   for (size_t i = 0; i < MANY_VALUES; i++) {
     values[i] = (double)(i + 1);
   }
-  int failures = 0;
+  size_t failures = 0;
   for (size_t i = 0; i < sizeof(many_values_answers) / sizeof(many_values_answers[0]); i++) {
     const struct percentile_answer *answer = &many_values_answers[i];
     double percentile = UNTOUCHED;
-    int status = stats_percentile(values, answer->count, answer->percent, &percentile);
+    enum stats_status status = stats_percentile(answer->percent, values, answer->count, &percentile);
     char name[NAME_SIZE];
     snprintf(name, sizeof(name), "%g percent of %zu values is %g (%g)", answer->percent, answer->count, answer->expected, percentile);
-    failures += unit_test_report("stats_percentile()", status == 0 && percentile == answer->expected, name);
+    failures += unit_test_report("stats_percentile()", name, status == STATS_OK && percentile == answer->expected);
   }
   return failures;
 }
 
 /** {@inheritdoc} */
-int run_percentile_unit_tests(void) {
-  int failures = 0;
+size_t run_percentile_unit_tests(void) {
+  size_t failures = 0;
   for (size_t i = 0; i < sizeof(percentile_answers) / sizeof(percentile_answers[0]); i++) {
     failures += check_known_answer(&percentile_answers[i]);
   }
@@ -368,5 +371,5 @@ int run_percentile_unit_tests(void) {
   failures += check_many_values();
   failures += check_refusals();
   failures += check_output_in_array();
-  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failures;
 }

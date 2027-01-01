@@ -19,10 +19,11 @@
  */
 
 #include <math.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
+#include <string.h>
 #include <test.h>
 #include "../include/stats.h"
 #include "holm_unit_tests.h"
@@ -112,25 +113,30 @@ static const struct holm_case holm_cases[] = {
  * @param const double *expected
  *   The adjusted p-values that must come out.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_adjustment(const char *name, const double *p_values, size_t count, const double *expected) {
+static size_t check_adjustment(const char *name, const double *p_values, size_t count, const double *expected) {
   double adjusted[LARGEST_FAMILY] = {0.0};
-  int status = stats_holm_adjust(p_values, count, adjusted);
-  int failures = unit_test_report(name, status == 0, "it is accepted");
-  failures += unit_test_array(name, adjusted, expected, count, 0.0);
+  size_t order[LARGEST_FAMILY];
+  size_t expected_order[LARGEST_FAMILY];
+  enum stats_status status = stats_holm_adjust(p_values, adjusted, order, count);
+  enum stats_status order_status = stats_order_from_smallest(p_values, expected_order, count);
+  int difference = memcmp(order, expected_order, count * sizeof(order[0]));
+  size_t failures = unit_test_report(name, "it is accepted", status == STATS_OK);
+  failures += unit_test_report(name, "the order goes from the smallest p-value to the largest one", order_status == STATS_OK && difference == 0);
+  failures += unit_test_array(name, adjusted, expected, count);
   return failures;
 }
 
 /**
  * Check every case of the table.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_cases(void) {
-  int failures = 0;
+static size_t check_cases(void) {
+  size_t failures = 0;
   for (size_t i = 0; i < sizeof(holm_cases) / sizeof(holm_cases[0]); i++) {
     const struct holm_case *family = &holm_cases[i];
     failures += check_adjustment(family->name, family->p_values, family->count, family->adjusted);
@@ -197,10 +203,10 @@ static void make_sorted_p_values(size_t count, double *sorted_out) {
  * @param size_t count
  *   The number of tests, at most LARGEST_FAMILY.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_definition(size_t count) {
+static size_t check_definition(size_t count) {
   double sorted[LARGEST_FAMILY];
   double expected[LARGEST_FAMILY];
   double reversed[LARGEST_FAMILY];
@@ -212,7 +218,7 @@ static int check_definition(size_t count) {
 
   char name[NAME_SIZE];
   snprintf(name, sizeof(name), "stats_holm_adjust(), %zu tests as the definition has them", count);
-  int failures = check_adjustment(name, sorted, count, expected);
+  size_t failures = check_adjustment(name, sorted, count, expected);
   snprintf(name, sizeof(name), "stats_holm_adjust(), %zu tests in the opposite order", count);
   failures += check_adjustment(name, reversed, count, expected_reversed);
   return failures;
@@ -226,33 +232,39 @@ static int check_definition(size_t count) {
  * @param double p_value
  *   The second one of two p-values; the first one is right.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_refused_p_value(const char *name, double p_value) {
+static size_t check_refused_p_value(const char *name, double p_value) {
   const double p_values[] = {0.25, p_value};
   double adjusted[] = {UNTOUCHED, UNTOUCHED};
-  int status = stats_holm_adjust(p_values, 2, adjusted);
-  int is_untouched = adjusted[0] == UNTOUCHED && adjusted[1] == UNTOUCHED;
-  return unit_test_report("stats_holm_adjust()", status == 1 && is_untouched != 0, name);
+  size_t order[] = {7, 7};
+  enum stats_status status = stats_holm_adjust(p_values, adjusted, order, 2);
+  bool is_untouched = (adjusted[0] == UNTOUCHED && adjusted[1] == UNTOUCHED);
+  bool is_order_untouched = (order[0] == 7 && order[1] == 7);
+  return unit_test_report("stats_holm_adjust()", name, status == STATS_NO_PROBABILITY && is_untouched && is_order_untouched);
 }
 
 /**
  * Check a NULL for each array: with a test to adjust, it is refused, and without, there
  * is nothing to do.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_missing_arrays(void) {
+static size_t check_missing_arrays(void) {
   double p_value = 0.25;
   double adjusted = UNTOUCHED;
-  int without_input = stats_holm_adjust(NULL, 1, &adjusted);
-  int without_output = stats_holm_adjust(&p_value, 1, NULL);
-  int without_tests = stats_holm_adjust(NULL, 0, NULL);
-  int failures = unit_test_report("stats_holm_adjust()", without_input == 1, "no p-values are refused");
-  failures += unit_test_report("stats_holm_adjust()", without_output == 1, "no place for the result is refused");
-  failures += unit_test_report("stats_holm_adjust()", without_tests == 0, "no arrays and no tests are accepted");
+  size_t order = 7;
+  enum stats_status without_input = stats_holm_adjust(NULL, &adjusted, &order, 1);
+  enum stats_status without_output = stats_holm_adjust(&p_value, NULL, &order, 1);
+  enum stats_status without_order = stats_holm_adjust(&p_value, &adjusted, NULL, 1);
+  enum stats_status without_tests = stats_holm_adjust(NULL, NULL, NULL, 0);
+  size_t failures = unit_test_report("stats_holm_adjust()", "no p-values are refused", without_input == STATS_BAD_ARGUMENT);
+  failures += unit_test_report("stats_holm_adjust()", "no place for the result is refused", without_output == STATS_BAD_ARGUMENT);
+  failures += unit_test_report("stats_holm_adjust()", "no place for the order is refused", without_order == STATS_BAD_ARGUMENT);
+  failures += unit_test_report("stats_holm_adjust()", "a refused NULL writes nothing", adjusted == UNTOUCHED && order == 7);
+  failures += unit_test_report("stats_holm_adjust()", "no arrays and no tests are accepted", without_tests == STATS_OK);
   return failures;
 }
 
@@ -260,44 +272,135 @@ static int check_missing_arrays(void) {
  * Check that the input and the output must not overlap. Two arrays that only touch are
  * fine.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_overlap(void) {
+static size_t check_overlap(void) {
   double values[] = {0.25, 0.25, 0.25, 0.25};
-  int same = stats_holm_adjust(values, 2, values);
-  int behind = stats_holm_adjust(values, 2, &values[1]);
-  int before = stats_holm_adjust(&values[1], 2, values);
-  int is_untouched = values[0] == 0.25 && values[1] == 0.25 && values[2] == 0.25;
-  int touching_after = stats_holm_adjust(values, 2, &values[2]);
-  int touching_before = stats_holm_adjust(&values[2], 2, values);
-  int failures = unit_test_report("stats_holm_adjust()", same == 1, "one array for the input and the output is refused");
-  failures += unit_test_report("stats_holm_adjust()", behind == 1, "an output that starts inside the input is refused");
-  failures += unit_test_report("stats_holm_adjust()", before == 1, "an input that starts inside the output is refused");
-  failures += unit_test_report("stats_holm_adjust()", is_untouched != 0, "a refused overlap writes nothing");
-  failures += unit_test_report("stats_holm_adjust()", touching_after == 0, "an output right after the input is accepted");
-  failures += unit_test_report("stats_holm_adjust()", touching_before == 0, "an output right before the input is accepted");
+  size_t order[] = {7, 7};
+  enum stats_status same = stats_holm_adjust(values, values, order, 2);
+  enum stats_status behind = stats_holm_adjust(values, &values[1], order, 2);
+  enum stats_status before = stats_holm_adjust(&values[1], values, order, 2);
+  bool is_untouched = (values[0] == 0.25 && values[1] == 0.25 && values[2] == 0.25);
+  bool is_order_untouched = (order[0] == 7 && order[1] == 7);
+  enum stats_status touching_after = stats_holm_adjust(values, &values[2], order, 2);
+  enum stats_status touching_before = stats_holm_adjust(&values[2], values, order, 2);
+  size_t failures = unit_test_report("stats_holm_adjust()", "one array for the input and the output is refused", same == STATS_BAD_ARGUMENT);
+  failures += unit_test_report("stats_holm_adjust()", "an output that starts inside the input is refused", behind == STATS_BAD_ARGUMENT);
+  failures += unit_test_report("stats_holm_adjust()", "an input that starts inside the output is refused", before == STATS_BAD_ARGUMENT);
+  failures += unit_test_report("stats_holm_adjust()", "a refused overlap writes nothing", is_untouched && is_order_untouched);
+  failures += unit_test_report("stats_holm_adjust()", "an output right after the input is accepted", touching_after == STATS_OK);
+  failures += unit_test_report("stats_holm_adjust()", "an output right before the input is accepted", touching_before == STATS_OK);
   return failures;
+}
+
+/**
+ * The most numbers of a block for an input or the results of two tests, and an order, at each place
+ * around them.
+ */
+#define ORDER_BLOCK_COUNT 6
+
+/**
+ * Where the numbers of the two tests stand in the block.
+ */
+#define NUMBER_PLACE 2
+
+/**
+ * Adjust two tests, with an order that stands in one block with the p-values or with the results.
+ *
+ * @param size_t start
+ *   The place of the block where the order begins.
+ * @param bool are_results_shared
+ *   Whether the results stand in the block; otherwise it is the p-values.
+ *
+ * @return bool
+ *   true when an order that shares a part with the numbers is refused and changes nothing, and any
+ *   other one is written; otherwise false.
+ */
+static bool is_place_of_order_right(size_t start, bool are_results_shared) {
+  _Static_assert(sizeof(size_t) == sizeof(double), "the block needs a size_t as large as a double");
+  double block[ORDER_BLOCK_COUNT] = {0.25, 0.25, 0.25, 0.25, 0.25, 0.25};
+  static const double p_values[] = {0.25, 0.25};
+  double adjusted[] = {UNTOUCHED, UNTOUCHED};
+  double *numbers = &block[NUMBER_PLACE];
+  const double *input = are_results_shared ? p_values : numbers;
+  double *results = are_results_shared ? numbers : adjusted;
+  void *order = &block[start];
+  enum stats_status status = stats_holm_adjust(input, results, order, 2);
+  bool is_apart = (start + 2 <= NUMBER_PLACE || start >= NUMBER_PLACE + 2);
+  double kept = (is_apart && are_results_shared) ? 0.5 : 0.25;
+  enum stats_status expected_status = is_apart ? STATS_OK : STATS_BAD_ARGUMENT;
+  return status == expected_status && numbers[0] == kept && numbers[1] == kept;
+}
+
+/**
+ * Check the order at each place around the p-values, and around the results.
+ *
+ * @return size_t
+ *   The number of failed checks.
+ */
+static size_t check_places_of_order(void) {
+  bool is_right_for_input = true;
+  bool is_right_for_results = true;
+  for (size_t start = 0; start + 2 <= ORDER_BLOCK_COUNT; start++) {
+    is_right_for_input = is_right_for_input && is_place_of_order_right(start, false);
+    is_right_for_results = is_right_for_results && is_place_of_order_right(start, true);
+  }
+  size_t failures = unit_test_report("stats_holm_adjust()", "an order is refused exactly when it overlaps the p-values", is_right_for_input);
+  return failures + unit_test_report("stats_holm_adjust()", "an order is refused exactly when it overlaps the results", is_right_for_results);
+}
+
+/**
+ * The number of tests of a large family.
+ */
+#define MANY_TESTS 40000
+
+/**
+ * Check a large family. With a look at all p-values for each test, it would take seconds.
+ *
+ * @return size_t
+ *   0 when the check passed, otherwise 1.
+ */
+static size_t check_many_tests(void) {
+  static double p_values[MANY_TESTS];
+  static double adjusted[MANY_TESTS];
+  static size_t order[MANY_TESTS];
+  for (size_t i = 0; i < MANY_TESTS; i++) {
+    // 7919 and 40000 have no divisor in common, so each number comes once.
+    p_values[i] = (double)((i * 7919) % MANY_TESTS) / (2.0 * MANY_TESTS * MANY_TESTS);
+  }
+  enum stats_status status = stats_holm_adjust(p_values, adjusted, order, MANY_TESTS);
+  double largest_term = 0.0;
+  size_t wrong_count = 0;
+  for (size_t i = 0; i < MANY_TESTS; i++) {
+    double p_value = (double)i / (2.0 * MANY_TESTS * MANY_TESTS);
+    largest_term = fmax(largest_term, (double)(MANY_TESTS - i) * p_value);
+    bool is_right = (p_values[order[i]] == p_value && adjusted[order[i]] == largest_term);
+    wrong_count += is_right ? 0 : 1;
+  }
+  return unit_test_report("stats_holm_adjust()", "40,000 tests get their p-values and their order", status == STATS_OK && wrong_count == 0);
 }
 
 /**
  * Check a number of tests whose p-values have more bytes than fit in a size_t. Such a number
  * comes from a call that failed.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_too_many_tests(void) {
+static size_t check_too_many_tests(void) {
   const double p_values[] = {0.25, 0.25};
   double adjusted[] = {UNTOUCHED, UNTOUCHED};
-  int status = stats_holm_adjust(p_values, SIZE_MAX / 8 + 2, adjusted);
-  int is_untouched = adjusted[0] == UNTOUCHED && adjusted[1] == UNTOUCHED;
-  return unit_test_report("stats_holm_adjust()", status == 1 && is_untouched != 0, "more tests than a size_t has bytes for are refused");
+  size_t order[] = {7, 7};
+  enum stats_status status = stats_holm_adjust(p_values, adjusted, order, SIZE_MAX / 8 + 2);
+  bool is_untouched = (adjusted[0] == UNTOUCHED && adjusted[1] == UNTOUCHED);
+  bool is_order_untouched = (order[0] == 7 && order[1] == 7);
+  return unit_test_report("stats_holm_adjust()", "more tests than a size_t has bytes for are refused", status == STATS_BAD_ARGUMENT && is_untouched && is_order_untouched);
 }
 
 /** {@inheritdoc} */
-int run_holm_unit_tests(void) {
-  int failures = check_cases();
+size_t run_holm_unit_tests(void) {
+  size_t failures = check_cases();
   for (size_t count = 1; count <= LARGEST_FAMILY; count++) {
     failures += check_definition(count);
   }
@@ -307,6 +410,8 @@ int run_holm_unit_tests(void) {
   failures += check_refused_p_value("an infinite p-value is refused", INFINITY);
   failures += check_missing_arrays();
   failures += check_overlap();
+  failures += check_places_of_order();
+  failures += check_many_tests();
   failures += check_too_many_tests();
-  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failures;
 }

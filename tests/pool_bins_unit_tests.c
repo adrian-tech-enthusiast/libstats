@@ -23,9 +23,9 @@
 
 #include <float.h>
 #include <math.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <stdlib.h>
 #include <string.h>
 #include <test.h>
 #include "../include/stats.h"
@@ -115,96 +115,118 @@ static const struct pool_case pool_cases[] = {
 };
 
 /**
- * Put the bins of each case together.
+ * Check the known pools.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_pools(void) {
-  int failures = 0;
+static size_t check_pools(void) {
+  size_t failures = 0;
   for (size_t i = 0; i < sizeof(pool_cases) / sizeof(pool_cases[0]); i++) {
     const struct pool_case *known = &pool_cases[i];
     double expected[BIN_COUNT];
-    size_t pools[BIN_COUNT];
+    size_t pool_of_bin[BIN_COUNT];
+    struct stats_pools pools = {.pool_of_bin = pool_of_bin, .bin_count = BIN_COUNT};
     memcpy(expected, known->bins, sizeof(expected));
-    size_t pool_count = stats_pool_bins(expected, BIN_COUNT, known->least_expected, pools);
-    int difference = memcmp(pools, known->pools, sizeof(pools));
-    failures += unit_test_report(known->name, pool_count == known->pool_count && difference == 0, "each bin has its pool");
-    failures += unit_test_array(known->name, expected, known->pool_counts, known->pool_count, 0.0);
+    enum stats_status status = stats_pool_bins(known->least_expected, expected, &pools);
+    int difference = memcmp(pool_of_bin, known->pools, sizeof(pool_of_bin));
+    failures += unit_test_report(known->name, "the number of pools is right", status == STATS_OK && pools.pool_count == known->pool_count);
+    failures += unit_test_report(known->name, "each bin has its pool", difference == 0);
+    failures += unit_test_array(known->name, expected, known->pool_counts, known->pool_count);
   }
   return failures;
 }
 
 /**
- * Check the smallest numbers of bins.
+ * Check one bin and two bins.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_few_bins(void) {
+static size_t check_few_bins(void) {
   double alone[] = {2.0};
   double two[] = {2.0, 5.0};
-  size_t pools[2] = {9, 9};
-  size_t without_bins = stats_pool_bins(NULL, 0, 5.0, NULL);
-  size_t with_one = stats_pool_bins(alone, 1, 5.0, pools);
-  int failures = unit_test_report("stats_pool_bins()", without_bins == 0, "no bins have no pool, also without the arrays");
-  failures += unit_test_report("stats_pool_bins()", with_one == 1 && pools[0] == 0 && pools[1] == 9, "one bin is one pool, whatever it expects");
-  size_t with_two = stats_pool_bins(two, 2, 5.0, pools);
-  failures += unit_test_report("stats_pool_bins()", with_two == 1 && pools[1] == 0, "two bins can be one pool");
-  return failures + unit_test_value("the pool of two bins", two[0], 7.0, 0.0);
+  size_t pool_of_bin[] = {9, 9};
+  struct stats_pools one_bin = {.pool_of_bin = pool_of_bin, .bin_count = 1};
+  enum stats_status with_one = stats_pool_bins(5.0, alone, &one_bin);
+  size_t failures = unit_test_report("stats_pool_bins()", "one bin is one pool, whatever it expects", with_one == STATS_OK && one_bin.pool_count == 1);
+  failures += unit_test_report("stats_pool_bins()", "only the pool of this bin is written", pool_of_bin[0] == 0 && pool_of_bin[1] == 9);
+  struct stats_pools two_bins = {.pool_of_bin = pool_of_bin, .bin_count = 2};
+  enum stats_status with_two = stats_pool_bins(5.0, two, &two_bins);
+  failures += unit_test_report("stats_pool_bins()", "two bins can be one pool", with_two == STATS_OK && two_bins.pool_count == 1 && pool_of_bin[1] == 0);
+  return failures + unit_test_value("the pool of two bins", two[0], 7.0);
 }
 
 /**
- * Check that a wrong number is refused, and that nothing is written then.
+ * Check that a number is refused, as the last count of the bins or as the least count.
  *
  * @param double count
- *   The count of the last bin.
+ *   The last count of three bins.
  * @param double least_expected
  *   The least count.
+ * @param enum stats_status expected_status
+ *   The status.
  * @param const char *name
- *   Which number is wrong.
+ *   What is refused.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_refused_number(double count, double least_expected, const char *name) {
+static size_t check_refused_number(double count, double least_expected, enum stats_status expected_status, const char *name) {
   const double before[] = {1.0, 6.0, count};
-  const size_t pools_before[] = {7, 8, 9};
+  const size_t places_before[] = {7, 8, 9};
   double expected[3];
-  size_t pools[3];
+  size_t pool_of_bin[3];
   memcpy(expected, before, sizeof(expected));
-  memcpy(pools, pools_before, sizeof(pools));
-  size_t pool_count = stats_pool_bins(expected, 3, least_expected, pools);
-  int pool_change = memcmp(pools, pools_before, sizeof(pools));
-  int failures = unit_test_report(name, pool_count == 0 && pool_change == 0, "it is refused, and no pool is written");
-  return failures + unit_test_array(name, expected, before, 3, 0.0);
+  memcpy(pool_of_bin, places_before, sizeof(pool_of_bin));
+  struct stats_pools pools = {.pool_of_bin = pool_of_bin, .bin_count = 3, .pool_count = 7};
+  enum stats_status status = stats_pool_bins(least_expected, expected, &pools);
+  int difference = memcmp(pool_of_bin, places_before, sizeof(pool_of_bin));
+  size_t failures = unit_test_report(name, "it is refused, and there is no pool", status == expected_status && pools.pool_count == 0);
+  failures += unit_test_report(name, "no pool of a bin is written", difference == 0);
+  return failures + unit_test_array(name, expected, before, 3);
 }
 
 /**
- * Check bins that expect together as much as they may, and bins that expect a little more, or
- * more than a double can hold.
+ * Check one sum around the largest one, which is half of the largest number.
  *
- * @return int
+ * @param const double *bins
+ *   The expected counts of three bins.
+ * @param enum stats_status expected_status
+ *   The status.
+ * @param const char *name
+ *   What the bins are.
+ *
+ * @return size_t
+ *   0 when the check passed, otherwise 1.
+ */
+static size_t check_sum(const double *bins, enum stats_status expected_status, const char *name) {
+  double expected[3];
+  size_t pool_of_bin[] = {9, 9, 9};
+  memcpy(expected, bins, sizeof(expected));
+  struct stats_pools pools = {.pool_of_bin = pool_of_bin, .bin_count = 3, .pool_count = 7};
+  enum stats_status status = stats_pool_bins(DBL_MAX, expected, &pools);
+  size_t pool_count = (expected_status == STATS_OK) ? 1 : 0;
+  size_t last_pool = (expected_status == STATS_OK) ? 0 : 9;
+  bool is_written = (expected_status == STATS_OK);
+  bool is_count_right = is_written ? (expected[0] == DBL_MAX / 2) : (expected[0] == bins[0]);
+  bool is_right = (status == expected_status && pools.pool_count == pool_count);
+  return unit_test_report("stats_pool_bins()", name, is_right && pool_of_bin[2] == last_pool && is_count_right);
+}
+
+/**
+ * Check the largest sum of all bins.
+ *
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_largest_sum(void) {
+static size_t check_largest_sum(void) {
   static const double most[] = {DBL_MAX / 4, DBL_MAX / 4, 0.0};
   static const double too_much[] = {DBL_MAX / 4, DBL_MAX / 4, DBL_MAX * DBL_EPSILON};
   static const double infinite[] = {DBL_MAX / 2, DBL_MAX, DBL_MAX};
-  double expected[3];
-  size_t pools[3] = {9, 9, 9};
-  memcpy(expected, too_much, sizeof(expected));
-  size_t pool_count = stats_pool_bins(expected, 3, 5.0, pools);
-  int failures = unit_test_report("stats_pool_bins()", pool_count == 0 && pools[0] == 9, "bins that expect more than half of the largest number are refused");
-  failures += unit_test_array("the bins that expect more than that", expected, too_much, 3, 0.0);
-  memcpy(expected, infinite, sizeof(expected));
-  pool_count = stats_pool_bins(expected, 3, DBL_MAX, pools);
-  failures += unit_test_report("stats_pool_bins()", pool_count == 0 && pools[0] == 9, "bins whose sum is infinite are refused");
-  failures += unit_test_array("the bins whose sum is infinite", expected, infinite, 3, 0.0);
-  memcpy(expected, most, sizeof(expected));
-  pool_count = stats_pool_bins(expected, 3, DBL_MAX, pools);
-  failures += unit_test_report("stats_pool_bins()", pool_count == 1 && pools[2] == 0, "bins that expect half of the largest number are put together");
-  return failures + unit_test_value("the pool of half of the largest number", expected[0], DBL_MAX / 2, 0.0);
+  size_t failures = check_sum(most, STATS_OK, "bins that expect half of the largest number are put together");
+  failures += check_sum(too_much, STATS_TOO_LARGE, "bins that expect more than half of the largest number are refused");
+  return failures + check_sum(infinite, STATS_TOO_LARGE, "bins whose sum is infinite are refused");
 }
 
 /**
@@ -225,82 +247,101 @@ static int check_largest_sum(void) {
  * @param size_t start
  *   The place of the block where the pools begin.
  *
- * @return int
- *   1 when pools that share a byte with the counts are refused and change nothing, and any
- *   others are written; otherwise 0.
+ * @return bool
+ *   true when pools that share a byte with the counts are refused and change nothing, and any
+ *   others are written; otherwise false.
  */
-static int is_place_of_pools_right(size_t start) {
+static bool is_place_of_pools_right(size_t start) {
   static const double counts[SHARED_COUNT] = {6.0, 7.0, 8.0};
   double block[BLOCK_COUNT + 1] = {0.0};
   memcpy(&block[COUNTS_START], counts, sizeof(counts));
   void *place = &block[start];
-  size_t pool_count = stats_pool_bins(&block[COUNTS_START], SHARED_COUNT, 5.0, place);
-  int is_apart = start + SHARED_COUNT <= COUNTS_START || start >= COUNTS_START + SHARED_COUNT;
-  size_t expected_count = (is_apart != 0) ? SHARED_COUNT : 0;
-  return pool_count == expected_count && unit_test_are_same_numbers(&block[COUNTS_START], counts, SHARED_COUNT);
+  struct stats_pools pools = {.pool_of_bin = place, .bin_count = SHARED_COUNT};
+  enum stats_status status = stats_pool_bins(5.0, &block[COUNTS_START], &pools);
+  bool is_apart = (start + SHARED_COUNT <= COUNTS_START || start >= COUNTS_START + SHARED_COUNT);
+  enum stats_status expected_status = is_apart ? STATS_OK : STATS_BAD_ARGUMENT;
+  bool are_same = unit_test_are_same_numbers(&block[COUNTS_START], counts, SHARED_COUNT);
+  return status == expected_status && are_same;
 }
 
 /**
  * Check pools at each place around the expected counts: right before them, over the first of
  * them, over all of them, over the last one and right behind them.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_overlap(void) {
+static size_t check_overlap(void) {
   int wrong_count = 0;
   for (size_t start = 0; start <= COUNTS_START + SHARED_COUNT; start++) {
     if (!is_place_of_pools_right(start)) {
       wrong_count++;
     }
   }
-  return unit_test_report("stats_pool_bins()", wrong_count == 0, "the pools are refused exactly when they overlap the expected counts");
+  return unit_test_report("stats_pool_bins()", "the pools are refused exactly when they overlap the expected counts", wrong_count == 0);
 }
 
 /**
- * Check a number of bins whose counts have more bytes than fit in a size_t. Such a number
- * comes from a call that failed.
+ * Check a number of bins whose size in bytes doesn't fit in a size_t.
  *
- * @return int
+ * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static int check_too_many_bins(void) {
+static size_t check_too_many_bins(void) {
   double expected[] = {6.0, 6.0};
-  size_t pools[] = {9, 9};
-  size_t pool_count = stats_pool_bins(expected, SIZE_MAX / 8 + 2, 5.0, pools);
-  int is_untouched = expected[0] == 6.0 && pools[0] == 9;
-  return unit_test_report("stats_pool_bins()", pool_count == 0 && is_untouched != 0, "more bins than a size_t has bytes for are refused");
+  size_t pool_of_bin[] = {9, 9};
+  struct stats_pools pools = {.pool_of_bin = pool_of_bin, .bin_count = SIZE_MAX / 8 + 2};
+  enum stats_status status = stats_pool_bins(5.0, expected, &pools);
+  bool is_untouched = (expected[0] == 6.0 && pool_of_bin[0] == 9);
+  return unit_test_report("stats_pool_bins()", "more bins than a size_t has bytes for are refused", status == STATS_BAD_ARGUMENT && is_untouched);
 }
 
 /**
- * Check every refusal of a wrong number and of a missing array.
+ * Check the calls without something that they need.
  *
- * @return int
+ * @return size_t
  *   The number of failed checks.
  */
-static int check_refusals(void) {
-  int failures = check_refused_number(-1.0, 5.0, "a negative last count");
-  failures += check_refused_number(NAN, 5.0, "a last count that isn't a number");
-  failures += check_refused_number(INFINITY, 5.0, "an infinite last count");
-  failures += check_refused_number(6.0, -5.0, "a negative least count");
-  failures += check_refused_number(6.0, NAN, "a least count that isn't a number");
-  failures += check_refused_number(6.0, INFINITY, "an infinite least count");
-
+static size_t check_missing_parts(void) {
   double expected[] = {6.0};
-  size_t pools[] = {9};
-  size_t without_counts = stats_pool_bins(NULL, 1, 5.0, pools);
-  size_t without_pools = stats_pool_bins(expected, 1, 5.0, NULL);
-  failures += unit_test_report("stats_pool_bins()", without_counts == 0 && pools[0] == 9, "no expected counts are refused");
-  return failures + unit_test_report("stats_pool_bins()", without_pools == 0, "no place for the pools is refused");
+  size_t pool_of_bin[] = {9};
+  struct stats_pools pools = {.pool_of_bin = pool_of_bin, .bin_count = 1, .pool_count = 7};
+  struct stats_pools without_places = {.pool_of_bin = NULL, .bin_count = 1, .pool_count = 7};
+  struct stats_pools without_bins = {.pool_of_bin = pool_of_bin, .bin_count = 0, .pool_count = 7};
+  enum stats_status no_counts = stats_pool_bins(5.0, NULL, &pools);
+  enum stats_status no_places = stats_pool_bins(5.0, expected, &without_places);
+  enum stats_status no_bins = stats_pool_bins(5.0, expected, &without_bins);
+  enum stats_status no_pools = stats_pool_bins(5.0, expected, NULL);
+  size_t failures = unit_test_report("stats_pool_bins()", "no expected counts are refused", no_counts == STATS_BAD_ARGUMENT && pools.pool_count == 0);
+  failures += unit_test_report("stats_pool_bins()", "no place for the pool of each bin is refused", no_places == STATS_BAD_ARGUMENT && without_places.pool_count == 0);
+  failures += unit_test_report("stats_pool_bins()", "no bins are refused", no_bins == STATS_BAD_ARGUMENT && without_bins.pool_count == 0);
+  failures += unit_test_report("stats_pool_bins()", "no place for the pools is refused", no_pools == STATS_BAD_ARGUMENT);
+  return failures + unit_test_report("stats_pool_bins()", "a refused call writes no array", pool_of_bin[0] == 9 && expected[0] == 6.0);
+}
+
+/**
+ * Check the calls that are refused.
+ *
+ * @return size_t
+ *   The number of failed checks.
+ */
+static size_t check_refusals(void) {
+  size_t failures = check_refused_number(-1.0, 5.0, STATS_BAD_ARGUMENT, "a negative last count");
+  failures += check_refused_number(NAN, 5.0, STATS_NOT_FINITE, "a last count that isn't a number");
+  failures += check_refused_number(INFINITY, 5.0, STATS_NOT_FINITE, "an infinite last count");
+  failures += check_refused_number(6.0, -5.0, STATS_BAD_ARGUMENT, "a negative least count");
+  failures += check_refused_number(6.0, NAN, STATS_NOT_FINITE, "a least count that isn't a number");
+  failures += check_refused_number(6.0, INFINITY, STATS_NOT_FINITE, "an infinite least count");
+  return failures + check_missing_parts();
 }
 
 /** {@inheritdoc} */
-int run_pool_bins_unit_tests(void) {
-  int failures = check_pools();
+size_t run_pool_bins_unit_tests(void) {
+  size_t failures = check_pools();
   failures += check_few_bins();
   failures += check_refusals();
   failures += check_largest_sum();
   failures += check_overlap();
   failures += check_too_many_bins();
-  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failures;
 }

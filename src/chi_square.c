@@ -20,49 +20,44 @@
 
 #include <math.h>
 #include <stddef.h>
-#include <num.h>
 #include "../include/stats.h"
+#include "counts.h"
 
 /**
- * Give the term of one bin in Pearson's sum: (O - E)^2 / E.
+ * Look at both counts of a bin.
  *
  * @param double observed_count
- *   The bin's observed count, O.
+ *   The observed one.
  * @param double expected_count
- *   The bin's expected count, E.
+ *   The expected one.
  *
- * @return double
- *   The term. For E = 0, it is the formula's limit: 0 when O is 0 too, otherwise
- *   INFINITY. NAN when one of the two is negative or not finite.
+ * @return enum stats_status
+ *   STATS_OK, or what stats_internal_check_count() says about the first one that isn't right.
  */
-static double chi_square_term(double observed_count, double expected_count) {
-  if (!num_is_finite_non_negative(observed_count) || !num_is_finite_non_negative(expected_count)) {
-    return NAN;
-  }
-  if (expected_count == 0.0) {
-    return (observed_count > 0.0) ? (double)INFINITY : 0.0;
-  }
-  double deviation = observed_count - expected_count;
-  double squared_deviation = deviation * deviation;
-  return squared_deviation / expected_count;
+static enum stats_status check_bin(double observed_count, double expected_count) {
+  enum stats_status status = stats_internal_check_count(observed_count);
+  return (status != STATS_OK) ? status : stats_internal_check_count(expected_count);
 }
 
 /** {@inheritdoc} */
-double stats_chi_square(const double *observed, const double *expected, size_t count) {
-  if (count == 0) {
-    return 0.0;
+enum stats_status stats_chi_square(const double *observed, const double *expected, size_t bin_count, double *statistic_out) {
+  if (statistic_out == NULL) {
+    return STATS_BAD_ARGUMENT;
   }
+  *statistic_out = (double)NAN;
 
-  // The 0 of a perfect fit would hide the caller's mistake.
-  if (observed == NULL || expected == NULL) {
-    return NAN;
+  // Without a bin, the 0 of a perfect fit would hide the caller's mistake.
+  if (observed == NULL || expected == NULL || bin_count == 0) {
+    return STATS_BAD_ARGUMENT;
   }
-
-  // The sum keeps what a term says about its bin, wherever the bin is: INFINITY plus
-  // a finite number stays INFINITY, and NAN plus anything stays NAN.
   double statistic = 0.0;
-  for (size_t i = 0; i < count; i++) {
-    statistic += chi_square_term(observed[i], expected[i]);
+  for (size_t i = 0; i < bin_count; i++) {
+    enum stats_status status = check_bin(observed[i], expected[i]);
+    if (status != STATS_OK) {
+      return status;
+    }
+    statistic += stats_internal_chi_square_term(observed[i], expected[i]);
   }
-  return statistic;
+  *statistic_out = statistic;
+  return STATS_OK;
 }
