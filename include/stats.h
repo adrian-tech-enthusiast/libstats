@@ -34,8 +34,9 @@
  * follow none.
  *
  * @see stats_periodogram.h
- * @see stats_spread.h
  *   It finds a cycle in a list of events. It stands alone, because it needs memory.
+ * @see stats_spread.h
+ *   It measures a short row without a call into the library.
  */
 
 #ifndef STATS_H

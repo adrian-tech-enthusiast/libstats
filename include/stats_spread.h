@@ -24,6 +24,10 @@
  * It is the corrected two-pass algorithm of Chan, Golub and LeVeque. The first pass over the values
  * finds their mean. The second one adds up their distances from it, and the squares of those.
  *
+ * The bits are those of stats_summarize() when the program is compiled with -ffp-contract=off, as
+ * the library is. Otherwise a compiler may join a product and the sum behind it into one step,
+ * which rounds once and not twice. gcc doesn't with -std=c11.
+ *
  * @see https://doi.org/10.1080/00031305.1983.10483115
  *   Chan, T. F., Golub, G. H. and LeVeque, R. J. (1983). Algorithms for computing the sample
  *   variance: analysis and recommendations. The American Statistician, 37 (3), 242-247.
@@ -35,6 +39,7 @@
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <num_check.h>
 
 /**
  * Where the values of a row lie, and how far from each other.
@@ -199,7 +204,7 @@ static inline struct stats_spread stats_internal_measure_row(const struct stats_
 
   // Rounding would leave equal values a tiny spread, and the sum of large ones might not fit.
   bool are_all_equal = stats_internal_are_all_equal(row);
-  if (are_all_equal && isfinite(row->first[0])) {
+  if (are_all_equal && num_is_finite(row->first[0])) {
     return (struct stats_spread){.mean = row->first[0], .mean_correction = 0.0, .population_variance = 0.0};
   }
   double mean = stats_internal_calculate_mean(row);
@@ -209,7 +214,7 @@ static inline struct stats_spread stats_internal_measure_row(const struct stats_
   double variance = (distances_out->squared / count) - (correction * correction);
 
   // A mean that isn't finite leaves distances that aren't, and so a variance that isn't.
-  if (!isfinite(variance)) {
+  if (!num_is_finite(variance)) {
     return (struct stats_spread){.mean = (double)NAN, .mean_correction = (double)NAN, .population_variance = (double)NAN};
   }
   double population_variance = stats_internal_lift_to_zero(variance);
@@ -217,7 +222,7 @@ static inline struct stats_spread stats_internal_measure_row(const struct stats_
 }
 
 /**
- * Find the mean and the variance of a row, with the bits of stats_summarize().
+ * Find the mean and the variance of a row: the numbers of stats_summarize().
  *
  * @param const double *values
  *   The values.

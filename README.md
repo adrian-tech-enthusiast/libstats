@@ -84,8 +84,8 @@ You need a C11 compiler, such as `gcc` or `clang`. This library comes first:
 |---|---|---|
 | [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | 4.0.0 or later | gives the memory of a periodogram, and tells whether results would be written over what they are made from |
 
-The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program that
-uses libstats doesn't need it:
+The build also needs this one, which is only headers. `.github/build.sh` fetches it. A program needs
+it too when it includes `stats_spread.h`, and not for the other headers:
 
 | Library | Version | What it does here |
 |---|---|---|
@@ -102,12 +102,12 @@ The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libstats/releases). These commands install
 version 2.6.0:
 
-1. Download the library and its three headers:
+1. Download the library and its four headers:
 
    ```bash
    VERSION=v2.6.0
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libstats/releases/download/$VERSION/libstats.so -o /usr/local/lib/libstats.so
-   for header in stats stats_status_codes stats_periodogram; do
+   for header in stats stats_status_codes stats_periodogram stats_spread; do
      sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libstats/$VERSION/include/$header.h -o /usr/local/include/$header.h
    done
    ```
@@ -555,7 +555,9 @@ with what is read.
 The algorithm for the mean and the variance stands once, in `include/stats_spread.h`. Its functions
 are `static inline`, so a program that measures many short rows doesn't pay for a call each time.
 `summary.c` uses the same ones. Those whose names begin with `stats_internal_` are for the library
-only.
+only. The results have the same bits as those of the library when the program is compiled with
+`-ffp-contract=off`, as the library is. Without it, a compiler may join a product and the sum behind
+it into one step, which rounds once and not twice.
 
 Holm's procedure stands once in `holm.c`, for a family of tests. For `stats_holm_adjust()`, the
 family is every test, and for `stats_holm_adjust_chosen()` the chosen ones. The places of the tests
