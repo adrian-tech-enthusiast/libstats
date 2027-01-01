@@ -19,6 +19,8 @@
  */
 
 #include <stddef.h>
+#include <stdlib.h>
+#include <allocator_counter.h>
 #include <test.h>
 #include "chi_square_pooled_unit_tests.h"
 #include "chi_square_unit_tests.h"
@@ -30,6 +32,7 @@
 #include "p_value_unit_tests.h"
 #include "p_values_unit_tests.h"
 #include "percentile_unit_tests.h"
+#include "periodogram_unit_tests.h"
 #include "poisson_binomial_unit_tests.h"
 #include "pool_bins_unit_tests.h"
 #include "pool_counts_unit_tests.h"
@@ -39,12 +42,31 @@
 #include "wilson_unit_tests.h"
 
 /**
- * Run every group.
+ * Give the number of blocks in use, for unit_test_run_groups().
+ *
+ * @param const void *context
+ *   The counter.
+ *
+ * @return size_t
+ *   The number of blocks.
+ */
+static size_t count_blocks(const void *context) {
+  return allocator_counter_blocks(context);
+}
+
+/**
+ * Run every group. A group that leaves a block of memory fails.
  *
  * @return int
  *   EXIT_SUCCESS when every check passed, otherwise EXIT_FAILURE.
  */
 int main(void) {
+  struct allocator_counter *counter = allocator_counter_of_program();
+  if (allocator_counter_install(counter) != ALLOCATOR_OK) {
+    // The program ends with a failure anyway.
+    (void)unit_test_report("the counter", 0, "it stands before malloc()");
+    return EXIT_FAILURE;
+  }
   static const struct unit_test_group groups[] = {
     {"stats_combinations()", run_combinations_unit_tests},
     {"stats_next_combination()", run_next_combination_unit_tests},
@@ -61,8 +83,9 @@ int main(void) {
     {"stats_poisson_binomial()", run_poisson_binomial_unit_tests},
     {"stats_monte_carlo_p_value()", run_p_value_unit_tests},
     {"stats_monte_carlo_p_values()", run_p_values_unit_tests},
+    {"the periodogram", run_periodogram_unit_tests},
     {"the sentences for the statuses", run_status_unit_tests},
     {"what the functions print", run_silence_unit_tests},
   };
-  return unit_test_run_groups(groups, sizeof(groups) / sizeof(groups[0]), NULL, NULL);
+  return unit_test_run_groups(groups, sizeof(groups) / sizeof(groups[0]), count_blocks, counter);
 }
