@@ -247,14 +247,16 @@ static bool are_same_summaries(const struct stats_summary *first, const struct s
 #define COLUMN_COUNT 3
 
 /**
- * Check each column of a table: its summary is that of the same values in a list.
+ * Check each column of a table: its summary is that of the same values in a list. The values of the
+ * last column are equal, and their sum doesn't fit in a double, so a function that looks at the
+ * neighbors of a value in place of its column refuses them.
  *
  * @return int
  *   The number of failed checks.
  */
 static int check_columns(void) {
   static const double table[ROW_COUNT][COLUMN_COUNT] = {
-    {1.0, 0.1, 5.0}, {2.0, 0.2, 5.0}, {4.0, 0.7, 5.0}, {8.0, 0.1, 5.0}, {16.0, 0.3, 5.0},
+    {1.0, 0.1, 1e308}, {2.0, 0.2, 1e308}, {4.0, 0.7, 1e308}, {8.0, 0.1, 1e308}, {16.0, 0.3, 1e308},
   };
   int failures = 0;
   for (size_t column = 0; column < COLUMN_COUNT; column++) {

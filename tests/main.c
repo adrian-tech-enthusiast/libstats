@@ -37,6 +37,7 @@
 #include "pool_bins_unit_tests.h"
 #include "pool_counts_unit_tests.h"
 #include "silence_unit_tests.h"
+#include "spread_unit_tests.h"
 #include "status_unit_tests.h"
 #include "summary_unit_tests.h"
 #include "wilson_unit_tests.h"
@@ -80,6 +81,7 @@ int main(void) {
     {"stats_wilson_interval()", run_wilson_unit_tests},
     {"stats_percentile()", run_percentile_unit_tests},
     {"the mean and the spread", run_summary_unit_tests},
+    {"the spread of a short row", run_spread_unit_tests},
     {"stats_poisson_binomial()", run_poisson_binomial_unit_tests},
     {"stats_monte_carlo_p_value()", run_p_value_unit_tests},
     {"stats_monte_carlo_p_values()", run_p_values_unit_tests},
