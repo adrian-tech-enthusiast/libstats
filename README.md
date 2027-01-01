@@ -33,7 +33,8 @@ published papers, such as [Holm's of 1979](https://www.jstor.org/stable/4615733)
   rounding moves it, and the result is always one of the values.
 - **The mean and the spread:** `stats_summarize()` corrects what the rounding of the mean does to
   the variance, and gives both variances under names that say which one it is.
-  `stats_summarize_column()` does it for a column of a table.
+  `stats_summarize_column()` does it for a column of a table, and `stats_measure_spread()` is the
+  short form for many short rows, compiled into the caller.
 - **How many events come:** `stats_poisson_binomial()` gives the chance that none, one, two or more
   events come, when each one has a probability of its own. Nothing is subtracted, so also a small
   chance is right in nearly all of its digits.
@@ -56,7 +57,7 @@ published papers, such as [Holm's of 1979](https://www.jstor.org/stable/4615733)
 | Sture Holm, [A simple sequentially rejective multiple test procedure](https://www.jstor.org/stable/4615733) (Scandinavian Journal of Statistics, 1979) | the procedure, as one adjusted p-value for each test | `stats_holm_adjust()`, `stats_holm_adjust_chosen()` |
 | Edwin B. Wilson, [Probable inference, the law of succession, and statistical inference](https://doi.org/10.1080/01621459.1927.10502953) (Journal of the American Statistical Association, 1927) | the interval of a proportion | `stats_wilson_interval()` |
 | Rob J. Hyndman and Yanan Fan, [Sample quantiles in statistical packages](https://doi.org/10.1080/00031305.1996.10473566) (The American Statistician, 1996), definition 1 | the percentile by the nearest rank | `stats_percentile()` |
-| Tony F. Chan, Gene H. Golub and Randall J. LeVeque, [Algorithms for computing the sample variance: analysis and recommendations](https://doi.org/10.1080/00031305.1983.10483115) (The American Statistician, 1983) | the corrected two-pass algorithm for the variance | `stats_summarize()`, `stats_summarize_column()` |
+| Tony F. Chan, Gene H. Golub and Randall J. LeVeque, [Algorithms for computing the sample variance: analysis and recommendations](https://doi.org/10.1080/00031305.1983.10483115) (The American Statistician, 1983) | the corrected two-pass algorithm for the variance | `stats_summarize()`, `stats_summarize_column()`, `stats_measure_spread()` |
 | R. E. Barlow and K. D. Heidtmann, [Computing k-out-of-n system reliability](https://doi.org/10.1109/TR.1984.5221843) (IEEE Transactions on Reliability, 1984) | the chances of each number of events, one event after the other | `stats_poisson_binomial()` |
 | Belinda Phipson and Gordon K. Smyth, [Permutation p-values should never be zero](https://doi.org/10.2202/1544-6115.1585) (Statistical Applications in Genetics and Molecular Biology, 2010; also on [arXiv](https://arxiv.org/abs/1603.05766)), section 4 | the p-value (b + 1) / (m + 1) | `stats_monte_carlo_p_value()`, `stats_monte_carlo_p_values()` |
 | Anthony C. Davison and David V. Hinkley, [Bootstrap methods and their application](https://doi.org/10.1017/CBO9780511802843) (Cambridge University Press, 1997), chapter 4 | the same p-value | `stats_monte_carlo_p_value()`, `stats_monte_carlo_p_values()` |
@@ -476,7 +477,8 @@ gcc -o my_program my_program.c -lstats
 
 ## API
 
-Each function is described in [`include/stats.h`](include/stats.h) or
+Each function is described in [`include/stats.h`](include/stats.h),
+[`include/stats_spread.h`](include/stats_spread.h) or
 [`include/stats_periodogram.h`](include/stats_periodogram.h):
 
 | Function | What it does |
@@ -495,6 +497,7 @@ Each function is described in [`include/stats.h`](include/stats.h) or
 | `enum stats_status stats_percentile(double percent, const double *values, size_t count, double *percentile_out)` | finds a percentile by the nearest rank |
 | `enum stats_status stats_summarize(const double *values, size_t count, struct stats_summary *summary_out)` | gives the mean, both variances and both standard deviations |
 | `enum stats_status stats_summarize_column(const struct stats_column *column, struct stats_summary *summary_out)` | does it for one column of a table |
+| `struct stats_spread stats_measure_spread(const double *values, size_t count)` | gives the mean, its correction and the variance of a population, without a call into the library; all three are NaN where `stats_summarize()` refuses |
 | `enum stats_status stats_poisson_binomial(const double *probabilities, size_t event_count, double *chances_out, size_t chance_count)` | gives the chances that none, one, two or more events come |
 | `enum stats_status stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance, double *p_value_out)` | compares a result with simulated ones: (1 + b) / (1 + count) |
 | `enum stats_status stats_monte_carlo_p_values(const double *observed, const struct stats_simulations *simulations, double tie_tolerance, double *p_values_out)` | does it for several tests |
@@ -511,6 +514,7 @@ The headers also have these types:
 | `struct stats_pools` | The pool of each bin, the number of bins and the number of pools. |
 | `struct stats_interval` | The lower and the upper end of a range. |
 | `struct stats_summary` | The count, the mean, the variances and the deviations. |
+| `struct stats_spread` | The mean, its correction and the variance of a population. |
 | `struct stats_column` | One column of a table that has its rows one after the other. |
 | `struct stats_simulations` | The simulated values of several tests in one array. |
 | `struct stats_periodogram` | What the lists of one length need. Its fields are for the library only. |
@@ -536,7 +540,7 @@ Each file in `src/` has one subject. Two of them serve others: `counts.c` the fi
 | `order.c` | writes the places of values in their order |
 | `wilson.c` | gives the interval of a proportion |
 | `percentile.c` | finds a percentile without sorting |
-| `summary.c` | gives the mean and the spread of a list or of a column |
+| `summary.c` | gives the mean and the spread of a list or of a column, with the parts in `stats_spread.h` |
 | `poisson_binomial.c` | gives the chances of how many events come |
 | `p_value.c` | compares a result with simulated ones, for one test or for several |
 | `periodogram.c` | finds a cycle in a list of events |
@@ -544,9 +548,14 @@ Each file in `src/` has one subject. Two of them serve others: `counts.c` the fi
 
 What they share comes from other libraries.
 [libnum](https://github.com/adrian-tech-enthusiast/libnum) has the questions about numbers, such as
-whether one is finite and not negative. It is one header, so its functions are compiled into this
+whether one is finite and not negative. They stand in headers, so they are compiled into this
 library. `allocator_are_apart()` of liballocator tells whether results would share a byte
 with what is read.
+
+The algorithm for the mean and the variance stands once, in `include/stats_spread.h`. Its functions
+are `static inline`, so a program that measures many short rows doesn't pay for a call each time.
+`summary.c` uses the same ones. Those whose names begin with `stats_internal_` are for the library
+only.
 
 Holm's procedure stands once in `holm.c`, for a family of tests. For `stats_holm_adjust()`, the
 family is every test, and for `stats_holm_adjust_chosen()` the chosen ones. The places of the tests

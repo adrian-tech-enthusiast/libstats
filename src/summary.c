@@ -17,179 +17,37 @@
  * @file summary.c
  * @brief The mean and the spread of a list, or of one column of a table.
  *
- * It is the corrected two-pass algorithm of Chan, Golub and LeVeque. The first pass over the values
- * finds their mean. The second one adds up their distances from it, and the squares of those.
+ * The algorithm stands in stats_spread.h, as functions that are compiled into each caller.
  */
 
 #include <math.h>
-#include <stdbool.h>
 #include <stddef.h>
 #include "../include/stats.h"
+#include "../include/stats_spread.h"
 
 /**
- * Values that lie at the same distance from each other.
- */
-struct value_row {
-
-  /**
-   * The first value.
-   *
-   * @var const double *first.
-   */
-  const double *first;
-
-  /**
-   * The number of values.
-   *
-   * @var size_t count.
-   */
-  size_t count;
-
-  /**
-   * How far the next value is: 1 for a list, and the length of a row for a column.
-   *
-   * @var size_t step.
-   */
-  size_t step;
-};
-
-/**
- * Tell whether all values are equal.
+ * Calculate the variance of what a sample was taken from.
  *
- * @param const struct value_row *row
- *   At least one value.
- *
- * @return bool
- *   true when they are; otherwise false.
- */
-static bool are_all_equal(const struct value_row *row) {
-  for (size_t i = 1; i < row->count; i++) {
-    if (row->first[i * row->step] != row->first[0]) {
-      return false;
-    }
-  }
-  return true;
-}
-
-/**
- * Summarize values that are all equal. Rounding would leave them a tiny spread.
- *
- * @param double value
- *   The value.
+ * @param const struct stats_internal_distances *distances
+ *   The distances of the values from their mean, added up.
  * @param size_t count
- *   How often it is there, at least once.
- *
- * @return struct stats_summary
- *   The summary.
- */
-static struct stats_summary summarize_equal_values(double value, size_t count) {
-  double sample_spread = (count > 1) ? 0.0 : (double)NAN;
-  return (struct stats_summary){.count = count, .mean = value, .sample_variance = sample_spread, .sample_deviation = sample_spread};
-}
-
-/**
- * Calculate the mean of the values, from the first one to the last.
- *
- * @param const struct value_row *row
- *   At least one value.
+ *   The number of values, at least 1.
  *
  * @return double
- *   The mean, rounded.
+ *   The variance; NaN for a single value, which says nothing about the spread.
  */
-static double calculate_mean(const struct value_row *row) {
-  double sum = 0.0;
-  for (size_t i = 0; i < row->count; i++) {
-    sum += row->first[i * row->step];
+static double calculate_sample_variance(const struct stats_internal_distances *distances, size_t count) {
+  if (count == 1) {
+    return (double)NAN;
   }
-  return sum / (double)row->count;
-}
-
-/**
- * Leave out what rounding does to the variance of a very long list: it can bring it below 0.
- *
- * @param double variance
- *   The variance, as it was calculated.
- *
- * @return double
- *   The variance, or 0. NaN stays NaN, because it says that a value or a sum had no answer.
- */
-static double lift_to_zero(double variance) {
-  return (variance < 0.0) ? 0.0 : variance;
-}
-
-/**
- * The distances of some values from a number, added up.
- */
-struct distance_sums {
-
-  /**
-   * The sum of the distances.
-   *
-   * @var double plain.
-   */
-  double plain;
-
-  /**
-   * The sum of their squares.
-   *
-   * @var double squared.
-   */
-  double squared;
-};
-
-/**
- * Add up the distances from the mean, from the first value to the last.
- *
- * @param const struct value_row *row
- *   The values.
- * @param double mean
- *   Their mean.
- *
- * @return struct distance_sums
- *   Both sums.
- */
-static struct distance_sums add_up_distances(const struct value_row *row, double mean) {
-  struct distance_sums sums = {.plain = 0.0, .squared = 0.0};
-  for (size_t i = 0; i < row->count; i++) {
-    double distance = row->first[i * row->step] - mean;
-    sums.plain += distance;
-    sums.squared += distance * distance;
-  }
-  return sums;
-}
-
-/**
- * Summarize values that aren't all equal.
- *
- * @param const struct value_row *row
- *   At least two values.
- *
- * @return struct stats_summary
- *   The summary. Its mean or its variance isn't finite when a value isn't, or when a sum doesn't
- *   fit.
- */
-static struct stats_summary summarize_different_values(const struct value_row *row) {
-  double mean = calculate_mean(row);
-  struct distance_sums sums = add_up_distances(row, mean);
-  double count = (double)row->count;
-  double correction = sums.plain / count;
-  double population_variance = lift_to_zero((sums.squared / count) - (correction * correction));
-  double sample_variance = lift_to_zero((sums.squared - (sums.plain * correction)) / (count - 1.0));
-  return (struct stats_summary){
-    .count = row->count,
-    .mean = mean,
-    .mean_correction = correction,
-    .population_variance = population_variance,
-    .population_deviation = sqrt(population_variance),
-    .sample_variance = sample_variance,
-    .sample_deviation = sqrt(sample_variance),
-  };
+  double correction = distances->plain / (double)count;
+  return stats_internal_lift_to_zero((distances->squared - (distances->plain * correction)) / ((double)count - 1.0));
 }
 
 /**
  * Summarize a row of values.
  *
- * @param const struct value_row *row
+ * @param const struct stats_internal_row *row
  *   At least one value.
  * @param struct stats_summary *summary_out
  *   Receives the summary, on success only.
@@ -197,14 +55,22 @@ static struct stats_summary summarize_different_values(const struct value_row *r
  * @return enum stats_status
  *   STATS_OK or STATS_NOT_FINITE.
  */
-static enum stats_status summarize_row(const struct value_row *row, struct stats_summary *summary_out) {
-  struct stats_summary summary = are_all_equal(row) ? summarize_equal_values(row->first[0], row->count) : summarize_different_values(row);
-
-  // A value that is NaN or infinite leaves a mean that isn't finite.
-  if (!isfinite(summary.mean) || !isfinite(summary.population_variance)) {
+static enum stats_status summarize_row(const struct stats_internal_row *row, struct stats_summary *summary_out) {
+  struct stats_internal_distances distances;
+  struct stats_spread spread = stats_internal_measure_row(row, &distances);
+  if (isnan(spread.population_variance)) {
     return STATS_NOT_FINITE;
   }
-  *summary_out = summary;
+  double sample_variance = calculate_sample_variance(&distances, row->count);
+  *summary_out = (struct stats_summary){
+    .count = row->count,
+    .mean = spread.mean,
+    .mean_correction = spread.mean_correction,
+    .population_variance = spread.population_variance,
+    .population_deviation = sqrt(spread.population_variance),
+    .sample_variance = sample_variance,
+    .sample_deviation = sqrt(sample_variance),
+  };
   return STATS_OK;
 }
 
@@ -228,7 +94,7 @@ enum stats_status stats_summarize(const double *values, size_t count, struct sta
   if (values == NULL || count == 0) {
     return STATS_BAD_ARGUMENT;
   }
-  struct value_row row = {.first = values, .count = count, .step = 1};
+  struct stats_internal_row row = {.first = values, .count = count, .step = 1};
   return summarize_row(&row, summary_out);
 }
 
@@ -244,6 +110,6 @@ enum stats_status stats_summarize_column(const struct stats_column *column, stru
   if (column->row_count == 0 || column->column >= column->column_count) {
     return STATS_BAD_ARGUMENT;
   }
-  struct value_row row = {.first = &column->values[column->column], .count = column->row_count, .step = column->column_count};
+  struct stats_internal_row row = {.first = &column->values[column->column], .count = column->row_count, .step = column->column_count};
   return summarize_row(&row, summary_out);
 }
