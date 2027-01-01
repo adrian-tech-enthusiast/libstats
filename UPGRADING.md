@@ -35,6 +35,10 @@ These are shorter now, and give the same numbers:
 
 The library has four headers now. Install all of them.
 
+The file of the library has its main version in its name now: `libstats.so.3`, with `libstats.so`
+as a link to it. The README has both commands. A program that is linked again looks for
+`libstats.so.3` then, and never starts with another main version.
+
 ## From version 1 to version 2
 
 | Version 1 | Version 2 |
