@@ -234,6 +234,27 @@ enum stats_status stats_holm_adjust(const double *p_values, double *adjusted_out
 enum stats_status stats_holm_adjust_chosen(const double *p_values, const bool *is_chosen, double *adjusted_out, size_t count);
 
 /**
+ * A range between two numbers. They have names here, because two results of one type could change
+ * places without a warning.
+ */
+struct stats_interval {
+
+  /**
+   * The lower end.
+   *
+   * @var double low.
+   */
+  double low;
+
+  /**
+   * The upper end.
+   *
+   * @var double high.
+   */
+  double high;
+};
+
+/**
  * Give Wilson's score interval of a proportion, at 95% confidence.
  *
  * Formula: with k successes in n trials, p = k/n, and z = 1.959963984540054, the 97.5%
@@ -250,20 +271,18 @@ enum stats_status stats_holm_adjust_chosen(const double *p_values, const bool *i
  *   The number of successes, k; at most the number of trials.
  * @param size_t trials
  *   The number of independent trials, n; at least 1.
- * @param double *low_out
- *   Receives the lower end.
- * @param double *high_out
- *   Receives the upper end.
+ * @param struct stats_interval *interval_out
+ *   Receives both ends.
  *
  * @return enum stats_status
- *   STATS_OK, or STATS_BAD_ARGUMENT, and nothing is written: without a trial, with more successes
- *   than trials, for a NULL pointer, and when both ends have the same place.
+ *   STATS_OK, or STATS_BAD_ARGUMENT: without a trial, with more successes than trials, and without
+ *   a place for the interval.
  *
  * @see https://doi.org/10.1080/01621459.1927.10502953
  *   Wilson, E. B. (1927). Probable inference, the law of succession, and statistical
  *   inference. Journal of the American Statistical Association, 22 (158), 209-212.
  */
-enum stats_status stats_wilson_interval(size_t successes, size_t trials, double *low_out, double *high_out);
+enum stats_status stats_wilson_interval(size_t successes, size_t trials, struct stats_interval *interval_out);
 
 /**
  * Find a percentile of the values, by the nearest rank.
@@ -308,33 +327,34 @@ enum stats_status stats_percentile(double percent, const double *values, size_t 
  *   chance(n) = chance(n) * (1 - p) + chance(n - 1) * p
  *
  * The chances are only multiplied and added, and none is negative. So nothing cancels out, and
- * also a small chance is right in nearly all of its digits: to about 2 * count * DBL_EPSILON
+ * also a small chance is right in nearly all of its digits: to about 2 * event_count * DBL_EPSILON
  * of itself. Only below about 1e-300 a chance loses digits, and at the end it is 0. With events
  * of one probability, the chances are those of the binomial distribution.
  *
- * The time grows with count times the number of chances.
+ * The time grows with the number of events times the number of chances.
  *
  * @param const double *probabilities
  *   The probability of each event, from 0 to 1, in any order.
- * @param size_t count
- *   The number of events. With 0, it is certain that none comes.
- * @param size_t largest_event_count
- *   The largest number of events whose chance you need. With count, or more, all chances
- *   together are 1, but for the rounding. With fewer, the missing part is the chance that more
- *   events come.
+ * @param size_t event_count
+ *   The number of events. With 0, it is certain that none comes, and the array may be NULL.
  * @param double *chances_out
- *   Receives largest_event_count + 1 chances: that no event comes, that exactly one comes, and
- *   so on. More than count events have the chance 0. It must not overlap the probabilities.
+ *   Receives the chances: that no event comes, that exactly one comes, and so on. More than
+ *   event_count events have the chance 0.
+ * @param size_t chance_count
+ *   How many chances there are, at least 1: the length of the array. With event_count + 1, or more,
+ *   all chances together are 1, but for the rounding. With fewer, the missing part is the chance
+ *   that more events come.
  *
  * @return enum stats_status
  *   STATS_OK, or why nothing is written. STATS_NO_PROBABILITY for a probability outside 0 to 1, or
- *   NaN. STATS_BAD_ARGUMENT for a NULL array, and when the two arrays share a part.
+ *   NaN. STATS_BAD_ARGUMENT for a NULL array, without a place for a chance, and when the two arrays
+ *   share a part.
  *
  * @see https://doi.org/10.1109/TR.1984.5221843
  *   Barlow, R. E. and Heidtmann, K. D. (1984). Computing k-out-of-n system reliability. IEEE
  *   Transactions on Reliability, R-33 (4), 322-323.
  */
-enum stats_status stats_poisson_binomial(const double *probabilities, size_t count, size_t largest_event_count, double *chances_out);
+enum stats_status stats_poisson_binomial(const double *probabilities, size_t event_count, double *chances_out, size_t chance_count);
 
 /**
  * Give the p-value of an observed value against simulated ones.

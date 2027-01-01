@@ -81,11 +81,11 @@ struct event_case {
   double probabilities[MOST_EVENTS];
 
   /**
-   * The largest number of events that is asked for.
+   * How many chances are asked for.
    *
-   * @var size_t largest_event_count.
+   * @var size_t chance_count.
    */
-  size_t largest_event_count;
+  size_t chance_count;
 
   /**
    * The chance of each number of events, and the places behind the last one, which stay as they
@@ -104,12 +104,12 @@ struct event_case {
  * with 1/64.
  */
 static const struct event_case event_cases[] = {
-  {"three events", 3, {0.5, 0.25, 0.125}, 3, {0.328125, 0.484375, 0.171875, 0.015625, UNTOUCHED, UNTOUCHED}},
-  {"three events, of which up to one counts", 3, {0.5, 0.25, 0.125}, 1, {0.328125, 0.484375, UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED}},
-  {"three events, of which none may come", 3, {0.5, 0.25, 0.125}, 0, {0.328125, UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED}},
-  {"three events, and a place for a fourth", 3, {0.5, 0.25, 0.125}, 4, {0.328125, 0.484375, 0.171875, 0.015625, 0.0, UNTOUCHED}},
-  {"one event", 1, {0.25}, 1, {0.75, 0.25, UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED}},
-  {"one that never comes, one that always does, and one more", 3, {0.0, 1.0, 0.5}, 3, {0.0, 0.5, 0.5, 0.0, UNTOUCHED, UNTOUCHED}},
+  {"three events", 3, {0.5, 0.25, 0.125}, 4, {0.328125, 0.484375, 0.171875, 0.015625, UNTOUCHED, UNTOUCHED}},
+  {"three events, of which up to one counts", 3, {0.5, 0.25, 0.125}, 2, {0.328125, 0.484375, UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED}},
+  {"three events, of which none may come", 3, {0.5, 0.25, 0.125}, 1, {0.328125, UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED}},
+  {"three events, and a place for a fourth", 3, {0.5, 0.25, 0.125}, 5, {0.328125, 0.484375, 0.171875, 0.015625, 0.0, UNTOUCHED}},
+  {"one event", 1, {0.25}, 2, {0.75, 0.25, UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED}},
+  {"one that never comes, one that always does, and one more", 3, {0.0, 1.0, 0.5}, 4, {0.0, 0.5, 0.5, 0.0, UNTOUCHED, UNTOUCHED}},
 };
 
 /**
@@ -123,7 +123,7 @@ static int check_known_answers(void) {
   for (size_t i = 0; i < sizeof(event_cases) / sizeof(event_cases[0]); i++) {
     const struct event_case *known = &event_cases[i];
     double chances[PLACE_COUNT] = {UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED};
-    enum stats_status status = stats_poisson_binomial(known->probabilities, known->count, known->largest_event_count, chances);
+    enum stats_status status = stats_poisson_binomial(known->probabilities, known->count, chances, known->chance_count);
     failures += unit_test_report(known->name, status == STATS_OK, "the call succeeds");
     failures += unit_test_array(known->name, chances, known->chances, PLACE_COUNT, 0.0);
   }
@@ -139,7 +139,7 @@ static int check_known_answers(void) {
 static int check_no_events(void) {
   static const double expected[] = {1.0, 0.0, 0.0};
   double chances[] = {UNTOUCHED, UNTOUCHED, UNTOUCHED};
-  enum stats_status status = stats_poisson_binomial(NULL, 0, 2, chances);
+  enum stats_status status = stats_poisson_binomial(NULL, 0, chances, 3);
   int failures = unit_test_report("stats_poisson_binomial()", status == STATS_OK, "no events are accepted, also without the array");
   return failures + unit_test_array("the chances without an event", chances, expected, 3, 0.0);
 }
@@ -162,7 +162,7 @@ static int check_equal_events(double probability, const char *name) {
   for (size_t i = 0; i < EQUAL_COUNT; i++) {
     probabilities[i] = probability;
   }
-  enum stats_status status = stats_poisson_binomial(probabilities, EQUAL_COUNT, EQUAL_COUNT, chances);
+  enum stats_status status = stats_poisson_binomial(probabilities, EQUAL_COUNT, chances, EQUAL_COUNT + 1);
   if (status != STATS_OK) {
     return unit_test_report(name, 0, "the call succeeds");
   }
@@ -192,7 +192,7 @@ static int check_sum(void) {
   for (size_t i = 0; i < UNEQUAL_COUNT; i++) {
     probabilities[i] = ((double)i + 0.5) / UNEQUAL_COUNT;
   }
-  enum stats_status status = stats_poisson_binomial(probabilities, UNEQUAL_COUNT, UNEQUAL_COUNT, chances);
+  enum stats_status status = stats_poisson_binomial(probabilities, UNEQUAL_COUNT, chances, UNEQUAL_COUNT + 1);
   double sum = 0.0;
   for (size_t n = 0; n <= UNEQUAL_COUNT; n++) {
     sum += chances[n];
@@ -212,15 +212,15 @@ static int check_sum(void) {
  *   The probabilities.
  * @param size_t count
  *   Their number.
- * @param size_t largest_event_count
- *   The largest number of events.
+ * @param size_t chance_count
+ *   How many chances are asked for.
  *
  * @return int
  *   0 when the check passed, otherwise 1.
  */
-static int check_refused(const char *name, enum stats_status expected, const double *probabilities, size_t count, size_t largest_event_count) {
+static int check_refused(const char *name, enum stats_status expected, const double *probabilities, size_t count, size_t chance_count) {
   double chances[] = {UNTOUCHED, UNTOUCHED};
-  enum stats_status status = stats_poisson_binomial(probabilities, count, largest_event_count, chances);
+  enum stats_status status = stats_poisson_binomial(probabilities, count, chances, chance_count);
   bool is_untouched = (chances[0] == UNTOUCHED && chances[1] == UNTOUCHED);
   return unit_test_report("stats_poisson_binomial()", status == expected && is_untouched, name);
 }
@@ -237,14 +237,15 @@ static int check_refusals(void) {
   static const double above[] = {0.5, 1.125};
   static const double no_number[] = {0.5, NAN};
   static const double right[] = {0.5, 0.5};
-  int failures = check_refused("a probability below 0 is refused", STATS_NO_PROBABILITY, below, 2, 1);
-  failures += check_refused("a probability above 1 is refused", STATS_NO_PROBABILITY, above, 2, 1);
-  failures += check_refused("a probability of NaN is refused", STATS_NO_PROBABILITY, no_number, 2, 1);
-  failures += check_refused("events without the array are refused", STATS_BAD_ARGUMENT, NULL, 2, 1);
-  failures += check_refused("more events than a size_t has bytes for are refused", STATS_BAD_ARGUMENT, right, (SIZE_MAX / 8) + 2, 1);
-  failures += check_refused("more chances than a size_t has bytes for are refused", STATS_BAD_ARGUMENT, NULL, 0, (SIZE_MAX / 8) + 1);
-  failures += check_refused("the largest size_t as the largest number of events is refused", STATS_BAD_ARGUMENT, right, 2, SIZE_MAX);
-  enum stats_status without_output = stats_poisson_binomial(right, 2, 1, NULL);
+  int failures = check_refused("a probability below 0 is refused", STATS_NO_PROBABILITY, below, 2, 2);
+  failures += check_refused("a probability above 1 is refused", STATS_NO_PROBABILITY, above, 2, 2);
+  failures += check_refused("a probability of NaN is refused", STATS_NO_PROBABILITY, no_number, 2, 2);
+  failures += check_refused("events without the array are refused", STATS_BAD_ARGUMENT, NULL, 2, 2);
+  failures += check_refused("more events than a size_t has bytes for are refused", STATS_BAD_ARGUMENT, right, (SIZE_MAX / 8) + 2, 2);
+  failures += check_refused("more chances than a size_t has bytes for are refused", STATS_BAD_ARGUMENT, NULL, 0, (SIZE_MAX / 8) + 2);
+  failures += check_refused("the largest size_t as the number of chances is refused", STATS_BAD_ARGUMENT, right, 2, SIZE_MAX);
+  failures += check_refused("no place for a chance is refused", STATS_BAD_ARGUMENT, right, 2, 0);
+  enum stats_status without_output = stats_poisson_binomial(right, 2, NULL, 2);
   failures += unit_test_report("stats_poisson_binomial()", without_output == STATS_BAD_ARGUMENT, "no place for the chances is refused");
   return failures;
 }
@@ -261,11 +262,11 @@ static int check_overlap(void) {
   static const double before[] = {UNTOUCHED, UNTOUCHED, 0.5, 0.25, UNTOUCHED, UNTOUCHED};
   static const double after[] = {0.375, 0.5, 0.5, 0.25, 0.375, 0.5};
   double values[] = {UNTOUCHED, UNTOUCHED, 0.5, 0.25, UNTOUCHED, UNTOUCHED};
-  enum stats_status over_first = stats_poisson_binomial(&values[2], 2, 1, &values[1]);
-  enum stats_status over_last = stats_poisson_binomial(&values[2], 2, 1, &values[3]);
+  enum stats_status over_first = stats_poisson_binomial(&values[2], 2, &values[1], 2);
+  enum stats_status over_last = stats_poisson_binomial(&values[2], 2, &values[3], 2);
   bool is_untouched = unit_test_are_same_numbers(values, before, 6);
-  enum stats_status in_front = stats_poisson_binomial(&values[2], 2, 1, &values[0]);
-  enum stats_status behind = stats_poisson_binomial(&values[2], 2, 1, &values[4]);
+  enum stats_status in_front = stats_poisson_binomial(&values[2], 2, &values[0], 2);
+  enum stats_status behind = stats_poisson_binomial(&values[2], 2, &values[4], 2);
   int failures = unit_test_report("stats_poisson_binomial()", over_first == STATS_BAD_ARGUMENT, "chances over the first probability are refused");
   failures += unit_test_report("stats_poisson_binomial()", over_last == STATS_BAD_ARGUMENT, "chances over the last probability are refused");
   failures += unit_test_report("stats_poisson_binomial()", is_untouched, "a refused overlap writes nothing");
