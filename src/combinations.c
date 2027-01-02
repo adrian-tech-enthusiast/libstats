@@ -88,6 +88,9 @@ enum stats_status stats_combinations(size_t item_count, size_t chosen_count, siz
     return STATS_BAD_ARGUMENT;
   }
   *combinations_out = 0;
+  if (item_count > PTRDIFF_MAX) {
+    return STATS_TOO_LARGE;
+  }
   if (chosen_count > item_count) {
     return STATS_OK;
   }
@@ -169,7 +172,7 @@ enum stats_step stats_next_combination(size_t *combination, size_t chosen_count,
   if (chosen_count == 0) {
     return STATS_STEP_END;
   }
-  if (combination == NULL || !holds_combination(combination, chosen_count, largest)) {
+  if (combination == NULL || largest > PTRDIFF_MAX || !holds_combination(combination, chosen_count, largest)) {
     return STATS_STEP_REFUSED;
   }
 

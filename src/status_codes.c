@@ -32,7 +32,7 @@ const char* stats_status_text(enum stats_status status) {
     case STATS_NOT_FINITE:
       return "A number is NaN or infinite, or the answer doesn't fit in a double.";
     case STATS_TOO_LARGE:
-      return "The answer doesn't fit in a size_t, or the counts are too large together.";
+      return "A count or a sum of counts is too large, or the answer doesn't fit in a size_t.";
     case STATS_NO_PROBABILITY:
       return "A probability is outside the range from 0 to 1, or NaN.";
     default:
