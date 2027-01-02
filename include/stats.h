@@ -21,7 +21,8 @@
  *
  * What holds for all functions:
  *
- * - They only calculate. They allocate no memory, keep nothing and print nothing.
+ * - They only calculate. They allocate no memory, keep nothing and print nothing. So several
+ *   threads can use them at the same time.
  * - Each one says how it ended: stats_status_codes.h has every answer.
  * - When a call is refused, an array stays as it is. A single number becomes NaN, and a count 0, so
  *   that no program goes on with the number from before.
