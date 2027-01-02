@@ -22,6 +22,7 @@
 
 #include <math.h>
 #include <stddef.h>
+#include <allocator_size.h>
 #include "../include/stats.h"
 #include "../include/stats_spread.h"
 
@@ -85,14 +86,33 @@ static void write_no_summary(struct stats_summary *summary_out) {
   *summary_out = (struct stats_summary){.count = 0, .mean = none, .mean_correction = none, .population_variance = none, .population_deviation = none, .sample_variance = none, .sample_deviation = none};
 }
 
+/**
+ * Look at the values of a list or of a table.
+ *
+ * @param const double *values
+ *   The values, or NULL.
+ * @param size_t count
+ *   How many there are in all rows together.
+ *
+ * @return enum stats_status
+ *   STATS_OK when they can be read, or why they can't.
+ */
+static enum stats_status check_values(const double *values, size_t count) {
+  if (values == NULL || count == 0) {
+    return STATS_BAD_ARGUMENT;
+  }
+  return allocator_is_possible(count, sizeof(*values)) ? STATS_OK : STATS_TOO_LARGE;
+}
+
 /** {@inheritdoc} */
 enum stats_status stats_summarize(const double *values, size_t count, struct stats_summary *summary_out) {
   if (summary_out == NULL) {
     return STATS_BAD_ARGUMENT;
   }
   write_no_summary(summary_out);
-  if (values == NULL || count == 0) {
-    return STATS_BAD_ARGUMENT;
+  enum stats_status status = check_values(values, count);
+  if (status != STATS_OK) {
+    return status;
   }
   struct stats_internal_row row = {.first = values, .count = count, .step = 1};
   return summarize_row(&row, summary_out);
@@ -104,11 +124,13 @@ enum stats_status stats_summarize_column(const struct stats_column *column, stru
     return STATS_BAD_ARGUMENT;
   }
   write_no_summary(summary_out);
-  if (column == NULL || column->values == NULL) {
+  if (column == NULL || column->column >= column->column_count) {
     return STATS_BAD_ARGUMENT;
   }
-  if (column->row_count == 0 || column->column >= column->column_count) {
-    return STATS_BAD_ARGUMENT;
+  size_t value_count = allocator_size_multiply(column->row_count, column->column_count);
+  enum stats_status status = check_values(column->values, value_count);
+  if (status != STATS_OK) {
+    return status;
   }
   struct stats_internal_row row = {.first = &column->values[column->column], .count = column->row_count, .step = column->column_count};
   return summarize_row(&row, summary_out);

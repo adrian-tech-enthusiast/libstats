@@ -299,7 +299,7 @@ static size_t check_refusals(order_function write_order, const char *subject) {
   snprintf(name, sizeof(name), "%s refuses a call without the values", subject);
   failures += check_refused(write_order, NULL, 3, STATS_BAD_ARGUMENT, name);
   snprintf(name, sizeof(name), "%s refuses more values than a size_t has bytes for", subject);
-  failures += check_refused(write_order, right, SIZE_MAX / 8 + 2, STATS_BAD_ARGUMENT, name);
+  failures += check_refused(write_order, right, SIZE_MAX / 8 + 2, STATS_TOO_LARGE, name);
   enum stats_status without_place = write_order(right, NULL, 3);
   enum stats_status without_values = write_order(NULL, NULL, 0);
   failures += unit_test_report(subject, "no place for the order is refused", without_place == STATS_BAD_ARGUMENT);

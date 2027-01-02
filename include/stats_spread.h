@@ -39,6 +39,7 @@
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <allocator_size.h>
 #include <num_check.h>
 
 /**
@@ -231,10 +232,11 @@ static inline struct stats_spread stats_internal_measure_row(const struct stats_
  *
  * @return struct stats_spread
  *   The three numbers. All of them are NaN where stats_summarize() has no summary: without a value,
- *   for a value that is NaN or infinite, and when a sum doesn't fit in a double.
+ *   for a value that is NaN or infinite, when a sum doesn't fit in a double, and for a count that
+ *   no array can have.
  */
 static inline struct stats_spread stats_measure_spread(const double *values, size_t count) {
-  if (values == NULL || count == 0) {
+  if (values == NULL || count == 0 || !allocator_is_possible(count, sizeof(*values))) {
     return (struct stats_spread){.mean = (double)NAN, .mean_correction = (double)NAN, .population_variance = (double)NAN};
   }
   const struct stats_internal_row row = {.first = values, .count = count, .step = 1};

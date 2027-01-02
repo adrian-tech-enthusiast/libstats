@@ -25,6 +25,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <allocator_overlap.h>
+#include <allocator_size.h>
 #include "../include/stats.h"
 #include "order.h"
 
@@ -134,6 +135,11 @@ static bool has_nan(const double *values, size_t count) {
 static enum stats_status check_arrays(const double *values, const size_t *order, size_t count) {
   if (values == NULL || order == NULL) {
     return STATS_BAD_ARGUMENT;
+  }
+
+  // The places are no larger than the values.
+  if (!allocator_is_possible(count, sizeof(*values))) {
+    return STATS_TOO_LARGE;
   }
   const struct allocator_block blocks[] = {
     allocator_read_doubles(values, count),

@@ -20,6 +20,7 @@
 
 #include <math.h>
 #include <stddef.h>
+#include <allocator_size.h>
 #include "../include/stats.h"
 #include "counts.h"
 
@@ -39,16 +40,28 @@ static enum stats_status check_bin(double observed_count, double expected_count)
   return (status != STATS_OK) ? status : stats_internal_check_count(expected_count);
 }
 
-/** {@inheritdoc} */
-enum stats_status stats_chi_square(const double *observed, const double *expected, size_t bin_count, double *statistic_out) {
-  if (statistic_out == NULL) {
-    return STATS_BAD_ARGUMENT;
-  }
-  *statistic_out = (double)NAN;
-
+/**
+ * Add up the terms of all bins.
+ *
+ * @param const double *observed
+ *   The observed counts, or NULL.
+ * @param const double *expected
+ *   The expected counts, or NULL.
+ * @param size_t bin_count
+ *   The number of bins.
+ * @param double *statistic_out
+ *   Receives the sum, on success only.
+ *
+ * @return enum stats_status
+ *   STATS_OK, or why there is no sum.
+ */
+static enum stats_status add_up_bins(const double *observed, const double *expected, size_t bin_count, double *statistic_out) {
   // Without a bin, the 0 of a perfect fit would hide the caller's mistake.
   if (observed == NULL || expected == NULL || bin_count == 0) {
     return STATS_BAD_ARGUMENT;
+  }
+  if (!allocator_is_possible(bin_count, sizeof(*observed))) {
+    return STATS_TOO_LARGE;
   }
   double statistic = 0.0;
   for (size_t i = 0; i < bin_count; i++) {
@@ -60,4 +73,13 @@ enum stats_status stats_chi_square(const double *observed, const double *expecte
   }
   *statistic_out = statistic;
   return STATS_OK;
+}
+
+/** {@inheritdoc} */
+enum stats_status stats_chi_square(const double *observed, const double *expected, size_t bin_count, double *statistic_out) {
+  if (statistic_out == NULL) {
+    return STATS_BAD_ARGUMENT;
+  }
+  *statistic_out = (double)NAN;
+  return add_up_bins(observed, expected, bin_count, statistic_out);
 }

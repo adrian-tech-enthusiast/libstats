@@ -25,6 +25,9 @@
  * - Each one says how it ended: stats_status_codes.h has every answer.
  * - When a call is refused, an array stays as it is. A single number becomes NaN, and a count 0, so
  *   that no program goes on with the number from before.
+ * - A count is at most as large as an array can be: PTRDIFF_MAX bytes. One that went below 0, as
+ *   in row_count - header_count, is above that. The answer is STATS_TOO_LARGE then, before a number
+ *   is read.
  * - The status is the first thing to look at: fmax() and fmin() leave a NaN out, and then a refused
  *   call looks like a result.
  * - A place for a result must not share a part with the arrays that are read, unless its text says
@@ -116,8 +119,8 @@ enum stats_step {
  * @return enum stats_step
  *   STATS_STEP_TAKEN when the array holds the next combination. STATS_STEP_END when it holds
  *   the last one. STATS_STEP_REFUSED for a NULL array, for a number that isn't above the one
- *   before it, for one above the largest, and for a largest number above PTRDIFF_MAX; nothing is
- *   written then.
+ *   before it, for one above the largest, for a largest number above PTRDIFF_MAX, and for more
+ *   numbers than an array can have; nothing is written then.
  */
 enum stats_step stats_next_combination(size_t *combination, size_t chosen_count, size_t largest);
 

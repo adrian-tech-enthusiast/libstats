@@ -24,6 +24,7 @@
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <allocator_size.h>
 #include "../include/stats.h"
 #include "counts.h"
 
@@ -172,6 +173,9 @@ static void finish_pools(double least_expected, struct pooling *pooling) {
 static enum stats_status check_both_counts(double least_expected, const double *observed, const double *expected, size_t bin_count) {
   if (observed == NULL || expected == NULL || bin_count == 0) {
     return STATS_BAD_ARGUMENT;
+  }
+  if (!allocator_is_possible(bin_count, sizeof(*observed))) {
+    return STATS_TOO_LARGE;
   }
   enum stats_status status = stats_internal_check_counts(observed, bin_count);
   return (status != STATS_OK) ? status : stats_internal_check_bins(least_expected, expected, bin_count);

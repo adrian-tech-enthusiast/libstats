@@ -24,6 +24,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <allocator_overlap.h>
+#include <allocator_size.h>
 #include <num.h>
 #include "../include/stats.h"
 #include "order.h"
@@ -89,26 +90,35 @@ static bool has_only_probabilities(const struct holm_family *family) {
 }
 
 /**
- * Tell whether the results can be written without a change of what is read.
+ * Look at the arrays of a family: whether they are there, and whether the results can be written
+ * without a change of what is read.
  *
  * @param const struct holm_family *family
- *   The family.
+ *   The family, of at least one test.
  * @param const double *adjusted
  *   The place for the adjusted p-values.
  * @param const size_t *order
  *   The place for the order.
  *
- * @return bool
- *   true when they can; otherwise false.
+ * @return enum stats_status
+ *   STATS_OK when all of it is so, or why it isn't.
  */
-static bool are_arrays_apart(const struct holm_family *family, const double *adjusted, const size_t *order) {
+static enum stats_status check_arrays(const struct holm_family *family, const double *adjusted, const size_t *order) {
+  if (family->p_values == NULL || adjusted == NULL || order == NULL) {
+    return STATS_BAD_ARGUMENT;
+  }
+
+  // No array of a family has larger items.
+  if (!allocator_is_possible(family->count, sizeof(*adjusted))) {
+    return STATS_TOO_LARGE;
+  }
   const struct allocator_block blocks[] = {
     allocator_read_doubles(family->p_values, family->count),
     allocator_read_items(family->is_chosen, family->count, sizeof(*family->is_chosen)),
     allocator_written_doubles(adjusted, family->count),
     allocator_written_items(order, family->count, sizeof(*order)),
   };
-  return allocator_are_apart(blocks, sizeof(blocks) / sizeof(blocks[0]));
+  return allocator_are_apart(blocks, sizeof(blocks) / sizeof(blocks[0])) ? STATS_OK : STATS_BAD_ARGUMENT;
 }
 
 /**
@@ -174,11 +184,9 @@ static enum stats_status adjust_family(const struct holm_family *family, double 
   if (family->count == 0) {
     return STATS_OK;
   }
-  if (family->p_values == NULL || adjusted_out == NULL || order_out == NULL) {
-    return STATS_BAD_ARGUMENT;
-  }
-  if (!are_arrays_apart(family, adjusted_out, order_out)) {
-    return STATS_BAD_ARGUMENT;
+  enum stats_status status = check_arrays(family, adjusted_out, order_out);
+  if (status != STATS_OK) {
+    return status;
   }
   if (!has_only_probabilities(family)) {
     return STATS_NO_PROBABILITY;
