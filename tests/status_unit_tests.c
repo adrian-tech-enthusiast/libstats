@@ -58,7 +58,7 @@ static const struct status_test status_tests[] = {
   {"the sentence for STATS_BAD_ARGUMENT", STATS_BAD_ARGUMENT, "The call is wrong: a pointer is NULL, a number is outside its range, there are no values, or two arrays share a part."},
   {"the sentence for STATS_NO_MEMORY", STATS_NO_MEMORY, "There is not enough memory."},
   {"the sentence for STATS_NOT_FINITE", STATS_NOT_FINITE, "A number is NaN or infinite, or the answer doesn't fit in a double."},
-  {"the sentence for STATS_TOO_LARGE", STATS_TOO_LARGE, "The answer doesn't fit in a size_t, or the counts are too large together."},
+  {"the sentence for STATS_TOO_LARGE", STATS_TOO_LARGE, "A count or a sum of counts is too large, or the answer doesn't fit in a size_t."},
   {"the sentence for STATS_NO_PROBABILITY", STATS_NO_PROBABILITY, "A probability is outside the range from 0 to 1, or NaN."},
   {"the sentence for the number behind them", (enum stats_status)(STATS_NO_PROBABILITY + 1), "This number is no status of libstats."},
   {"the sentence for the number before them", (enum stats_status)-1, "This number is no status of libstats."},
