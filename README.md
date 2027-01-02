@@ -156,7 +156,10 @@ int main(void) {
   const double observed[] = {6.0, 2.0};
   const double expected[] = {4.0, 4.0};
   double chi_square = 0.0;
-  if (stats_chi_square(observed, expected, 2, &chi_square) != STATS_OK) {
+  status = stats_chi_square(observed, expected, 2, &chi_square);
+  if (status != STATS_OK) {
+    const char *reason = stats_status_text(status);
+    fprintf(stderr, "Error: %s\n", reason);
     return EXIT_FAILURE;
   }
   printf("chi-square = %.1f\n", chi_square);
@@ -185,14 +188,20 @@ int main(void) {
 
   // 90 percent of the simulated games had this many points or fewer.
   double percentile = 0.0;
-  if (stats_percentile(90, simulated, 10, &percentile) != STATS_OK) {
+  enum stats_status status = stats_percentile(90, simulated, 10, &percentile);
+  if (status != STATS_OK) {
+    const char *reason = stats_status_text(status);
+    fprintf(stderr, "Error: %s\n", reason);
     return EXIT_FAILURE;
   }
   printf("90th percentile = %.1f\n", percentile);
 
   // How often chance alone gives 9 points or more.
   double p_value = 0.0;
-  if (stats_monte_carlo_p_value(9.0, simulated, 10, 1e-9, &p_value) != STATS_OK) {
+  status = stats_monte_carlo_p_value(9.0, simulated, 10, 1e-9, &p_value);
+  if (status != STATS_OK) {
+    const char *reason = stats_status_text(status);
+    fprintf(stderr, "Error: %s\n", reason);
     return EXIT_FAILURE;
   }
   printf("p-value = %.3f\n", p_value);
@@ -227,7 +236,11 @@ int main(void) {
   }
 
   // Anything but the end is a mistake in the array.
-  return (step == STATS_STEP_END) ? EXIT_SUCCESS : EXIT_FAILURE;
+  if (step != STATS_STEP_END) {
+    fprintf(stderr, "Error: the array holds no pair of places in rising order.\n");
+    return EXIT_FAILURE;
+  }
+  return EXIT_SUCCESS;
 }
 ```
 
@@ -264,7 +277,10 @@ int main(void) {
     .simulation_count = 4,
   };
   double p_values[2];
-  if (stats_monte_carlo_p_values(points, &simulations, 1e-9, p_values) != STATS_OK) {
+  enum stats_status status = stats_monte_carlo_p_values(points, &simulations, 1e-9, p_values);
+  if (status != STATS_OK) {
+    const char *reason = stats_status_text(status);
+    fprintf(stderr, "Error: %s\n", reason);
     return EXIT_FAILURE;
   }
   printf("p-values = %.1f and %.1f\n", p_values[0], p_values[1]);
@@ -294,7 +310,10 @@ int main(void) {
   const bool is_chosen[] = {true, false, true};
   double adjusted[3] = {0.0};
   size_t order[3] = {0};
-  if (stats_holm_adjust_chosen(p_values, is_chosen, adjusted, order, 3) != STATS_OK) {
+  enum stats_status status = stats_holm_adjust_chosen(p_values, is_chosen, adjusted, order, 3);
+  if (status != STATS_OK) {
+    const char *reason = stats_status_text(status);
+    fprintf(stderr, "Error: %s\n", reason);
     return EXIT_FAILURE;
   }
   printf("adjusted = %.2f and %.2f\n", adjusted[0], adjusted[2]);
@@ -322,7 +341,10 @@ Three machines fail within a year with the probabilities 10%, 20% and 50%, each 
 int main(void) {
   const double probabilities[] = {0.1, 0.2, 0.5};
   double chances[4];
-  if (stats_poisson_binomial(probabilities, 3, chances, 4) != STATS_OK) {
+  enum stats_status status = stats_poisson_binomial(probabilities, 3, chances, 4);
+  if (status != STATS_OK) {
+    const char *reason = stats_status_text(status);
+    fprintf(stderr, "Error: %s\n", reason);
     return EXIT_FAILURE;
   }
   for (size_t n = 0; n <= 3; n++) {
@@ -356,7 +378,10 @@ int main(void) {
   const double expected[] = {1.0, 4.0, 6.0, 7.0, 2.0};
   double statistic = 0.0;
   size_t pool_count = 0;
-  if (stats_chi_square_pooled(5.0, observed, expected, 5, &statistic, &pool_count) != STATS_OK) {
+  enum stats_status status = stats_chi_square_pooled(5.0, observed, expected, 5, &statistic, &pool_count);
+  if (status != STATS_OK) {
+    const char *reason = stats_status_text(status);
+    fprintf(stderr, "Error: %s\n", reason);
     return EXIT_FAILURE;
   }
   printf("%zu pools, chi-square = %.2f\n", pool_count, statistic);
@@ -385,7 +410,10 @@ int main(void) {
   const char *const players[] = {"Ana", "Ben", "Cleo", "Dan", "Eva"};
   const double points[] = {12.0, 31.0, 7.0, 31.0, 20.0};
   size_t order[5];
-  if (stats_order_from_largest(points, order, 5) != STATS_OK) {
+  enum stats_status status = stats_order_from_largest(points, order, 5);
+  if (status != STATS_OK) {
+    const char *reason = stats_status_text(status);
+    fprintf(stderr, "Error: %s\n", reason);
     return EXIT_FAILURE;
   }
   for (size_t i = 0; i < 3; i++) {
@@ -415,7 +443,10 @@ Five parts were weighed out of a whole box, so the deviation is the one of a sam
 int main(void) {
   const double grams[] = {10.1, 9.8, 10.3, 9.9, 10.4};
   struct stats_summary summary;
-  if (stats_summarize(grams, 5, &summary) != STATS_OK) {
+  enum stats_status status = stats_summarize(grams, 5, &summary);
+  if (status != STATS_OK) {
+    const char *reason = stats_status_text(status);
+    fprintf(stderr, "Error: %s\n", reason);
     return EXIT_FAILURE;
   }
   printf("mean = %.2f, deviation = %.3f\n", summary.mean, summary.sample_deviation);
@@ -444,13 +475,18 @@ rhythm:
 int main(void) {
   const size_t days[] = {0, 7, 8, 14, 21};
   struct stats_periodogram *periodogram = NULL;
-  if (stats_periodogram_create(28, &periodogram) != STATS_OK) {
+  enum stats_status status = stats_periodogram_create(28, &periodogram);
+  if (status != STATS_OK) {
+    const char *reason = stats_status_text(status);
+    fprintf(stderr, "Error: %s\n", reason);
     return EXIT_FAILURE;
   }
   struct stats_cycle cycle;
-  enum stats_status status = stats_periodogram_find_strongest(periodogram, days, 5, &cycle);
+  status = stats_periodogram_find_strongest(periodogram, days, 5, &cycle);
   stats_periodogram_destroy(&periodogram);
   if (status != STATS_OK) {
+    const char *reason = stats_status_text(status);
+    fprintf(stderr, "Error: %s\n", reason);
     return EXIT_FAILURE;
   }
   printf("%zu cycles in 28 days, power = %.2f\n", cycle.frequency, cycle.power);
