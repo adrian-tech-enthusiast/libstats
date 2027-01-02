@@ -561,6 +561,9 @@ The headers also have these types:
 and `stats_status_text()`, which gives the sentence for one. A single number becomes NaN then, a
 count 0, and an array stays as it is. No function prints anything.
 
+A function that gets a count refuses one that no array can have, before it reads a number. A count
+that went below 0, such as the rows without the headers, is such a one: `STATS_TOO_LARGE`.
+
 ## How it is built
 
 Each file in `src/` has one subject. Two of them serve others: `counts.c` the files for bins, and

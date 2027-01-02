@@ -256,11 +256,13 @@ enum stats_status stats_periodogram_find_strongest(const struct stats_periodogra
   if (cycle_out == NULL) {
     return STATS_BAD_ARGUMENT;
   }
-  *cycle_out = (struct stats_cycle){.frequency = 0, .power = (double)NAN};
+  struct stats_cycle strongest = {.frequency = 0, .power = (double)NAN};
   enum stats_status status = check_places(periodogram, places, event_count);
-  if (status != STATS_OK) {
-    return status;
+  if (status == STATS_OK) {
+    strongest = search_strongest(periodogram, places, event_count);
   }
-  *cycle_out = search_strongest(periodogram, places, event_count);
-  return STATS_OK;
+
+  // It is written last, because the frequency may be one of the places.
+  *cycle_out = strongest;
+  return status;
 }

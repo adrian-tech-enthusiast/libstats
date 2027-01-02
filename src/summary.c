@@ -46,12 +46,24 @@ static double calculate_sample_variance(const struct stats_internal_distances *d
 }
 
 /**
+ * Write a summary that nobody can go on with: no values, and only NaN.
+ *
+ * @param struct stats_summary *summary_out
+ *   Receives it.
+ */
+static void write_no_summary(struct stats_summary *summary_out) {
+  double none = (double)NAN;
+  *summary_out = (struct stats_summary){.count = 0, .mean = none, .mean_correction = none, .population_variance = none, .population_deviation = none, .sample_variance = none, .sample_deviation = none};
+}
+
+/**
  * Summarize a row of values.
  *
  * @param const struct stats_internal_row *row
  *   At least one value.
  * @param struct stats_summary *summary_out
- *   Receives the summary, on success only.
+ *   Receives the summary, or one without a value. It is written last, because one of its numbers
+ *   may be a value of the row.
  *
  * @return enum stats_status
  *   STATS_OK or STATS_NOT_FINITE.
@@ -60,6 +72,7 @@ static enum stats_status summarize_row(const struct stats_internal_row *row, str
   struct stats_internal_distances distances;
   struct stats_spread spread = stats_internal_measure_row(row, &distances);
   if (isnan(spread.population_variance)) {
+    write_no_summary(summary_out);
     return STATS_NOT_FINITE;
   }
   double sample_variance = calculate_sample_variance(&distances, row->count);
@@ -73,17 +86,6 @@ static enum stats_status summarize_row(const struct stats_internal_row *row, str
     .sample_deviation = sqrt(sample_variance),
   };
   return STATS_OK;
-}
-
-/**
- * Write a summary that nobody can go on with: no values, and only NaN.
- *
- * @param struct stats_summary *summary_out
- *   Receives it.
- */
-static void write_no_summary(struct stats_summary *summary_out) {
-  double none = (double)NAN;
-  *summary_out = (struct stats_summary){.count = 0, .mean = none, .mean_correction = none, .population_variance = none, .population_deviation = none, .sample_variance = none, .sample_deviation = none};
 }
 
 /**
@@ -109,13 +111,30 @@ enum stats_status stats_summarize(const double *values, size_t count, struct sta
   if (summary_out == NULL) {
     return STATS_BAD_ARGUMENT;
   }
-  write_no_summary(summary_out);
   enum stats_status status = check_values(values, count);
   if (status != STATS_OK) {
+    write_no_summary(summary_out);
     return status;
   }
   struct stats_internal_row row = {.first = values, .count = count, .step = 1};
   return summarize_row(&row, summary_out);
+}
+
+/**
+ * Look at a column and its table.
+ *
+ * @param const struct stats_column *column
+ *   The column, or NULL.
+ *
+ * @return enum stats_status
+ *   STATS_OK when its values can be read, or why they can't.
+ */
+static enum stats_status check_column(const struct stats_column *column) {
+  if (column == NULL || column->column >= column->column_count) {
+    return STATS_BAD_ARGUMENT;
+  }
+  size_t value_count = allocator_size_multiply(column->row_count, column->column_count);
+  return check_values(column->values, value_count);
 }
 
 /** {@inheritdoc} */
@@ -123,13 +142,9 @@ enum stats_status stats_summarize_column(const struct stats_column *column, stru
   if (summary_out == NULL) {
     return STATS_BAD_ARGUMENT;
   }
-  write_no_summary(summary_out);
-  if (column == NULL || column->column >= column->column_count) {
-    return STATS_BAD_ARGUMENT;
-  }
-  size_t value_count = allocator_size_multiply(column->row_count, column->column_count);
-  enum stats_status status = check_values(column->values, value_count);
+  enum stats_status status = check_column(column);
   if (status != STATS_OK) {
+    write_no_summary(summary_out);
     return status;
   }
   struct stats_internal_row row = {.first = &column->values[column->column], .count = column->row_count, .step = column->column_count};

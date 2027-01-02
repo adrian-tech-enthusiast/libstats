@@ -80,6 +80,10 @@ enum stats_status stats_chi_square(const double *observed, const double *expecte
   if (statistic_out == NULL) {
     return STATS_BAD_ARGUMENT;
   }
-  *statistic_out = (double)NAN;
-  return add_up_bins(observed, expected, bin_count, statistic_out);
+  double statistic = (double)NAN;
+  enum stats_status status = add_up_bins(observed, expected, bin_count, &statistic);
+
+  // It is written last, because its place may be one of the counts.
+  *statistic_out = statistic;
+  return status;
 }

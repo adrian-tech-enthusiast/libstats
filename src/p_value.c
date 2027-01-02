@@ -127,12 +127,24 @@ static double compute_p_value(double observed, const double *simulated, size_t c
   return results_at_or_above / results;
 }
 
-/** {@inheritdoc} */
-enum stats_status stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance, double *p_value_out) {
-  if (p_value_out == NULL) {
-    return STATS_BAD_ARGUMENT;
-  }
-  *p_value_out = (double)NAN;
+/**
+ * Look at the simulated values of one test and at the tolerance, and give the p-value.
+ *
+ * @param double observed
+ *   The observed value.
+ * @param const double *simulated
+ *   The simulated values, or NULL.
+ * @param size_t count
+ *   The number of simulated values.
+ * @param double tie_tolerance
+ *   The tolerance for a tie.
+ * @param double *p_value_out
+ *   Receives the p-value, or NaN for a test without one. It stays as it is when the call is wrong.
+ *
+ * @return enum stats_status
+ *   STATS_OK, or why there is no p-value.
+ */
+static enum stats_status find_p_value(double observed, const double *simulated, size_t count, double tie_tolerance, double *p_value_out) {
   if ((simulated == NULL && count > 0) || !num_is_finite_non_negative(tie_tolerance)) {
     return STATS_BAD_ARGUMENT;
   }
@@ -142,6 +154,19 @@ enum stats_status stats_monte_carlo_p_value(double observed, const double *simul
   double p_value = compute_p_value(observed, simulated, count, tie_tolerance);
   *p_value_out = p_value;
   return isnan(p_value) ? STATS_NOT_FINITE : STATS_OK;
+}
+
+/** {@inheritdoc} */
+enum stats_status stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance, double *p_value_out) {
+  if (p_value_out == NULL) {
+    return STATS_BAD_ARGUMENT;
+  }
+  double p_value = (double)NAN;
+  enum stats_status status = find_p_value(observed, simulated, count, tie_tolerance, &p_value);
+
+  // It is written last, because its place may be one of the simulated values.
+  *p_value_out = p_value;
+  return status;
 }
 
 /**

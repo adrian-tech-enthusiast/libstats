@@ -134,7 +134,8 @@ enum stats_status stats_periodogram_find_power(const struct stats_periodogram *p
  * @param struct stats_cycle *cycle_out
  *   Receives the largest power, and the smallest frequency that has it. Two powers are equal here
  *   when they differ by no more than 1e-9 * max(1, largest power): a rhythm gives its frequency and
- *   each multiple of it the same power, apart from the rounding.
+ *   each multiple of it the same power, apart from the rounding. It is written last, so the
+ *   frequency may stand where a place did.
  *
  * @return enum stats_status
  *   STATS_OK, or why there is none: what stats_periodogram_find_power() refuses. The frequency is 0

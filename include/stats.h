@@ -30,8 +30,9 @@
  *   is read.
  * - The status is the first thing to look at: fmax() and fmin() leave a NaN out, and then a refused
  *   call looks like a result.
- * - A place for a result must not share a part with the arrays that are read, unless its text says
- *   so.
+ * - A single result is written last. So its place may be one of the numbers that the call reads.
+ * - An array for results must not share a part with another array of the call, unless its text says
+ *   so. The call is refused then, and nothing is written.
  *
  * Each statistic follows a paper, which stands with it. The combinations and the pools of bins
  * follow none.
@@ -437,7 +438,7 @@ enum stats_status stats_wilson_interval(size_t successes, size_t trials, struct 
  * @param size_t count
  *   The number of values, at least 1.
  * @param double *percentile_out
- *   Receives the value. It may be a place in the array, because it is written last.
+ *   Receives the value, which may replace one of the array.
  *
  * @return enum stats_status
  *   STATS_OK, or why there is no percentile. STATS_BAD_ARGUMENT for a NULL pointer, without a
