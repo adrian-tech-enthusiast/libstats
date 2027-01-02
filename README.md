@@ -101,12 +101,12 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libstats/releases). These commands install
-version 3.1.1:
+version 3.1.2:
 
 1. Download the library and its four headers:
 
    ```bash
-   VERSION=v3.1.1
+   VERSION=v3.1.2
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libstats/releases/download/$VERSION/libstats.so.3 -o /usr/local/lib/libstats.so.3
    sudo ln -sf libstats.so.3 /usr/local/lib/libstats.so
    for header in stats stats_status_codes stats_periodogram stats_spread; do
