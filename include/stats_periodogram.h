@@ -93,8 +93,8 @@ enum stats_status stats_periodogram_create(size_t length, struct stats_periodogr
  * Give the memory of a periodogram back, and set the pointer of the caller to NULL.
  *
  * @param struct stats_periodogram **periodogram
- *   The address of the pointer to the periodogram. Nothing happens for NULL, nor for a pointer that
- *   is NULL already.
+ *   The address of the pointer to the periodogram. NULL is allowed, and so is a pointer that is
+ *   NULL: nothing happens then.
  */
 void stats_periodogram_destroy(struct stats_periodogram **periodogram);
 
