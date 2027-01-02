@@ -91,17 +91,19 @@ static const struct step_case step_cases[] = {
   {"the last number grows", {1, 2, 3}, 5, STATS_STEP_TAKEN, {1, 2, 4}},
   {"the middle number grows, and the last one follows it", {1, 2, 5}, 5, STATS_STEP_TAKEN, {1, 3, 4}},
   {"the first number grows, and both others follow it", {1, 4, 5}, 5, STATS_STEP_TAKEN, {2, 3, 4}},
-  {"the largest size_t can be reached", {0, 1, SIZE_MAX - 1}, SIZE_MAX, STATS_STEP_TAKEN, {0, 1, SIZE_MAX}},
-  {"the numbers behind the largest size_t start anew", {0, 1, SIZE_MAX}, SIZE_MAX, STATS_STEP_TAKEN, {0, 2, 3}},
+  {"PTRDIFF_MAX can be reached", {0, 1, PTRDIFF_MAX - 1}, PTRDIFF_MAX, STATS_STEP_TAKEN, {0, 1, PTRDIFF_MAX}},
+  {"the numbers behind PTRDIFF_MAX start anew", {0, 1, PTRDIFF_MAX}, PTRDIFF_MAX, STATS_STEP_TAKEN, {0, 2, 3}},
   {"the last combination stays, at the end", {3, 4, 5}, 5, STATS_STEP_END, {3, 4, 5}},
   {"the only combination is the last one", {0, 1, 2}, 2, STATS_STEP_END, {0, 1, 2}},
-  {"the largest three size_t are the end", {SIZE_MAX - 2, SIZE_MAX - 1, SIZE_MAX}, SIZE_MAX, STATS_STEP_END, {SIZE_MAX - 2, SIZE_MAX - 1, SIZE_MAX}},
+  {"the three numbers up to PTRDIFF_MAX are the end", {PTRDIFF_MAX - 2, PTRDIFF_MAX - 1, PTRDIFF_MAX}, PTRDIFF_MAX, STATS_STEP_END, {PTRDIFF_MAX - 2, PTRDIFF_MAX - 1, PTRDIFF_MAX}},
   {"a number twice at the start is refused", {2, 2, 3}, 5, STATS_STEP_REFUSED, {2, 2, 3}},
   {"a number twice at the end is refused", {1, 3, 3}, 5, STATS_STEP_REFUSED, {1, 3, 3}},
   {"a smaller number at the start is refused", {3, 2, 4}, 5, STATS_STEP_REFUSED, {3, 2, 4}},
   {"a smaller number at the end is refused", {1, 4, 2}, 5, STATS_STEP_REFUSED, {1, 4, 2}},
   {"a number above the largest is refused", {1, 2, 6}, 5, STATS_STEP_REFUSED, {1, 2, 6}},
   {"three numbers where only two fit are refused", {1, 2, 3}, 2, STATS_STEP_REFUSED, {1, 2, 3}},
+  {"a largest number one above PTRDIFF_MAX is refused", {0, 1, 2}, (size_t)PTRDIFF_MAX + 1, STATS_STEP_REFUSED, {0, 1, 2}},
+  {"n - 1 as the largest number is refused without an item", {0, 1, 2}, SIZE_MAX, STATS_STEP_REFUSED, {0, 1, 2}},
 };
 
 /**

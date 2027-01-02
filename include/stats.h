@@ -53,7 +53,7 @@
  * The order in which they are chosen doesn't count. The result is exact.
  *
  * @param size_t item_count
- *   The number of items, n.
+ *   The number of items, n; at most PTRDIFF_MAX.
  * @param size_t chosen_count
  *   How many of them are chosen, k.
  * @param size_t *combinations_out
@@ -61,8 +61,9 @@
  *   is no way then.
  *
  * @return enum stats_status
- *   STATS_OK, or why there is no number: STATS_TOO_LARGE when it doesn't fit in a size_t, and
- *   STATS_BAD_ARGUMENT without a place for it.
+ *   STATS_OK, or why there is no number: STATS_TOO_LARGE when it doesn't fit in a size_t, and for
+ *   more items than PTRDIFF_MAX; STATS_BAD_ARGUMENT without a place for it. Nobody can count so
+ *   many, but a count that went below 0 is such a one.
  *
  * @see https://en.wikipedia.org/wiki/Binomial_coefficient
  */
@@ -109,12 +110,14 @@ enum stats_step {
  *   How many numbers it has, k. With 0, there is only the empty combination, and the array
  *   may be NULL.
  * @param size_t largest
- *   The largest number that a combination may have.
+ *   The largest number that a combination may have; at most PTRDIFF_MAX. Without an item, n - 1 is
+ *   above that.
  *
  * @return enum stats_step
  *   STATS_STEP_TAKEN when the array holds the next combination. STATS_STEP_END when it holds
  *   the last one. STATS_STEP_REFUSED for a NULL array, for a number that isn't above the one
- *   before it, and for one above the largest; nothing is written then.
+ *   before it, for one above the largest, and for a largest number above PTRDIFF_MAX; nothing is
+ *   written then.
  */
 enum stats_step stats_next_combination(size_t *combination, size_t chosen_count, size_t largest);
 
@@ -396,13 +399,14 @@ struct stats_interval {
  * @param size_t successes
  *   The number of successes, k; at most the number of trials.
  * @param size_t trials
- *   The number of independent trials, n; at least 1.
+ *   The number of independent trials, n; at least 1, and at most PTRDIFF_MAX.
  * @param struct stats_interval *interval_out
  *   Receives both ends.
  *
  * @return enum stats_status
- *   STATS_OK, or STATS_BAD_ARGUMENT: without a trial, with more successes than trials, and without
- *   a place for the interval.
+ *   STATS_OK. STATS_BAD_ARGUMENT without a trial, with more successes than trials, and without a
+ *   place for the interval. STATS_TOO_LARGE for more trials than PTRDIFF_MAX: nobody can count so
+ *   many, but a count that went below 0 is such a one.
  *
  * @see https://doi.org/10.1080/01621459.1927.10502953
  *   Wilson, E. B. (1927). Probable inference, the law of succession, and statistical

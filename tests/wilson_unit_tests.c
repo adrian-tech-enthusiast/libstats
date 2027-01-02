@@ -92,7 +92,7 @@ _Static_assert(SIZE_MAX == UINT64_MAX, "these tests need a size_t of 64 bits");
  * The cases. Their ends were calculated with 50 decimal digits, and rounded to the 17
  * that a double needs.
  *
- * In the last three, the formula alone leaves [0, 1] by a last bit when a double
+ * In the three before the last one, the formula alone leaves [0, 1] by a last bit when a double
  * calculates it: below 0 without a success in 27 trials, above 1 for 16 of 16, and above
  * 1 for one failure in 2661600919529221 trials.
  */
@@ -112,6 +112,7 @@ static const struct wilson_case wilson_cases[] = {
   {"none of 27", 0, 27, {0.0, 0.12455502974186707}},
   {"16 of 16", 16, 16, {0.80639231946556356, 1.0}},
   {"one failure in 2661600919529221 trials", 2661600919529220, 2661600919529221, {0.99999999999999789, 0.99999999999999989}},
+  {"one of PTRDIFF_MAX trials", 1, PTRDIFF_MAX, {1.9138830595772958e-20, 6.1419340379234542e-19}},
 };
 
 /**
@@ -270,18 +271,20 @@ static size_t check_every_number_of_successes(size_t trials) {
  *   The number of successes.
  * @param size_t trials
  *   The number of trials.
+ * @param enum stats_status expected
+ *   The answer that the call has to get.
  * @param const char *name
  *   What is refused.
  *
  * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static size_t check_refused(size_t successes, size_t trials, const char *name) {
+static size_t check_refused(size_t successes, size_t trials, enum stats_status expected, const char *name) {
   struct stats_interval interval = {.low = UNTOUCHED, .high = UNTOUCHED};
   enum stats_status status = stats_wilson_interval(successes, trials, &interval);
   bool is_low_nan = isnan(interval.low);
   bool is_high_nan = isnan(interval.high);
-  return unit_test_report("stats_wilson_interval()", name, status == STATS_BAD_ARGUMENT && is_low_nan && is_high_nan);
+  return unit_test_report("stats_wilson_interval()", name, status == expected && is_low_nan && is_high_nan);
 }
 
 /**
@@ -291,8 +294,10 @@ static size_t check_refused(size_t successes, size_t trials, const char *name) {
  *   The number of failed checks.
  */
 static size_t check_refusals(void) {
-  size_t failures = check_refused(0, 0, "no trials are refused");
-  failures += check_refused(5, 3, "more successes than trials are refused");
+  size_t failures = check_refused(0, 0, STATS_BAD_ARGUMENT, "no trials are refused");
+  failures += check_refused(5, 3, STATS_BAD_ARGUMENT, "more successes than trials are refused");
+  failures += check_refused(1, (size_t)PTRDIFF_MAX + 1, STATS_TOO_LARGE, "one trial more than PTRDIFF_MAX is refused");
+  failures += check_refused(1, SIZE_MAX, STATS_TOO_LARGE, "a number of trials that went below 0 is refused");
   enum stats_status no_place = stats_wilson_interval(1, 10, NULL);
   return failures + unit_test_report("stats_wilson_interval()", "no place for the interval is refused", no_place == STATS_BAD_ARGUMENT);
 }
