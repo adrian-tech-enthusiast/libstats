@@ -127,23 +127,51 @@ static double compute_p_value(double observed, const double *simulated, size_t c
   return results_at_or_above / results;
 }
 
-/** {@inheritdoc} */
-enum stats_status stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance, double *p_value_out) {
-  if (p_value_out == NULL) {
-    return STATS_BAD_ARGUMENT;
-  }
-  *p_value_out = (double)NAN;
+/**
+ * Look at the simulated values of one test and at the tolerance, and give the p-value.
+ *
+ * @param double observed
+ *   The observed value.
+ * @param const double *simulated
+ *   The simulated values, or NULL.
+ * @param size_t count
+ *   The number of simulated values.
+ * @param double tie_tolerance
+ *   The tolerance for a tie.
+ * @param double *p_value_out
+ *   Receives the p-value, or NaN for a test without one. It stays as it is when the call is wrong.
+ *
+ * @return enum stats_status
+ *   STATS_OK, or why there is no p-value.
+ */
+static enum stats_status find_p_value(double observed, const double *simulated, size_t count, double tie_tolerance, double *p_value_out) {
   if ((simulated == NULL && count > 0) || !num_is_finite_non_negative(tie_tolerance)) {
     return STATS_BAD_ARGUMENT;
+  }
+  if (!allocator_is_possible(count, sizeof(*simulated))) {
+    return STATS_TOO_LARGE;
   }
   double p_value = compute_p_value(observed, simulated, count, tie_tolerance);
   *p_value_out = p_value;
   return isnan(p_value) ? STATS_NOT_FINITE : STATS_OK;
 }
 
+/** {@inheritdoc} */
+enum stats_status stats_monte_carlo_p_value(double observed, const double *simulated, size_t count, double tie_tolerance, double *p_value_out) {
+  if (p_value_out == NULL) {
+    return STATS_BAD_ARGUMENT;
+  }
+  double p_value = (double)NAN;
+  enum stats_status status = find_p_value(observed, simulated, count, tie_tolerance, &p_value);
+
+  // It is written last, because its place may be one of the simulated values.
+  *p_value_out = p_value;
+  return status;
+}
+
 /**
- * Tell whether every array that has something to read or to write is there, and whether the
- * p-values can be written without a change of the others.
+ * Look at the arrays: whether each one that has something to read or to write is there, and whether
+ * the p-values can be written without a change of the others.
  *
  * @param const double *observed
  *   The observed values.
@@ -152,26 +180,26 @@ enum stats_status stats_monte_carlo_p_value(double observed, const double *simul
  * @param const double *p_values
  *   The place for the p-values.
  *
- * @return bool
- *   true when both are so; otherwise false.
+ * @return enum stats_status
+ *   STATS_OK when all of it is so, or why it isn't.
  */
-static bool are_arrays_right(const double *observed, const struct stats_simulations *simulations, const double *p_values) {
+static enum stats_status check_arrays(const double *observed, const struct stats_simulations *simulations, const double *p_values) {
   if (observed == NULL || p_values == NULL) {
-    return false;
+    return STATS_BAD_ARGUMENT;
   }
   if (simulations->values == NULL && simulations->simulation_count > 0) {
-    return false;
+    return STATS_BAD_ARGUMENT;
   }
-
-  // A number that doesn't fit becomes SIZE_MAX, and such a block shares a byte with every other
-  // one.
   size_t simulated_count = allocator_size_multiply(simulations->test_count, simulations->simulation_count);
+  if (!allocator_is_possible(simulations->test_count, sizeof(*observed)) || !allocator_is_possible(simulated_count, sizeof(*simulations->values))) {
+    return STATS_TOO_LARGE;
+  }
   const struct allocator_block blocks[] = {
     allocator_read_doubles(observed, simulations->test_count),
     allocator_read_doubles(simulations->values, simulated_count),
     allocator_written_doubles(p_values, simulations->test_count),
   };
-  return allocator_are_apart(blocks, sizeof(blocks) / sizeof(blocks[0]));
+  return allocator_are_apart(blocks, sizeof(blocks) / sizeof(blocks[0])) ? STATS_OK : STATS_BAD_ARGUMENT;
 }
 
 /**
@@ -200,8 +228,9 @@ enum stats_status stats_monte_carlo_p_values(const double *observed, const struc
   if (simulations->test_count == 0) {
     return STATS_OK;
   }
-  if (!are_arrays_right(observed, simulations, p_values_out)) {
-    return STATS_BAD_ARGUMENT;
+  enum stats_status status = check_arrays(observed, simulations, p_values_out);
+  if (status != STATS_OK) {
+    return status;
   }
   for (size_t i = 0; i < simulations->test_count; i++) {
     const double *simulated = simulated_values_of(simulations, i);

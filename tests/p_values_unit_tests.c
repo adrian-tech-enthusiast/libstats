@@ -129,16 +129,18 @@ static size_t check_nothing_to_read(void) {
  *   The simulated values.
  * @param double tie_tolerance
  *   The tolerance.
+ * @param enum stats_status expected
+ *   The status.
  *
  * @return size_t
  *   0 when the check passed, otherwise 1.
  */
-static size_t check_refused(const char *name, const double *observed, const struct stats_simulations *simulations, double tie_tolerance) {
+static size_t check_refused(const char *name, const double *observed, const struct stats_simulations *simulations, double tie_tolerance, enum stats_status expected) {
   static const double untouched[TEST_COUNT] = {UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED};
   double p_values[TEST_COUNT] = {UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED};
   enum stats_status status = stats_monte_carlo_p_values(observed, simulations, tie_tolerance, p_values);
   bool is_untouched = unit_test_are_same_numbers(p_values, untouched, TEST_COUNT);
-  return unit_test_report("stats_monte_carlo_p_values()", name, status == STATS_BAD_ARGUMENT && is_untouched);
+  return unit_test_report("stats_monte_carlo_p_values()", name, status == expected && is_untouched);
 }
 
 /**
@@ -151,14 +153,14 @@ static size_t check_refusals(void) {
   const struct stats_simulations without_values = {.values = NULL, .test_count = TEST_COUNT, .simulation_count = SIMULATION_COUNT};
   const struct stats_simulations too_many_tests = {.values = simulated_values, .test_count = SIZE_MAX / 4, .simulation_count = 0};
   const struct stats_simulations too_many_values = {.values = simulated_values, .test_count = TEST_COUNT, .simulation_count = SIZE_MAX / 8};
-  size_t failures = check_refused("no observed values are refused", NULL, &five_tests, TOLERANCE);
-  failures += check_refused("no simulations are refused", observed_values, NULL, TOLERANCE);
-  failures += check_refused("no simulated values are refused", observed_values, &without_values, TOLERANCE);
-  failures += check_refused("a negative tolerance is refused", observed_values, &five_tests, -TOLERANCE);
-  failures += check_refused("a tolerance of NaN is refused", observed_values, &five_tests, NAN);
-  failures += check_refused("an infinite tolerance is refused", observed_values, &five_tests, INFINITY);
-  failures += check_refused("more tests than a size_t has bytes for are refused", observed_values, &too_many_tests, TOLERANCE);
-  failures += check_refused("more values than a size_t has bytes for are refused", observed_values, &too_many_values, TOLERANCE);
+  size_t failures = check_refused("no observed values are refused", NULL, &five_tests, TOLERANCE, STATS_BAD_ARGUMENT);
+  failures += check_refused("no simulations are refused", observed_values, NULL, TOLERANCE, STATS_BAD_ARGUMENT);
+  failures += check_refused("no simulated values are refused", observed_values, &without_values, TOLERANCE, STATS_BAD_ARGUMENT);
+  failures += check_refused("a negative tolerance is refused", observed_values, &five_tests, -TOLERANCE, STATS_BAD_ARGUMENT);
+  failures += check_refused("a tolerance of NaN is refused", observed_values, &five_tests, NAN, STATS_BAD_ARGUMENT);
+  failures += check_refused("an infinite tolerance is refused", observed_values, &five_tests, INFINITY, STATS_BAD_ARGUMENT);
+  failures += check_refused("more tests than a size_t has bytes for are refused", observed_values, &too_many_tests, TOLERANCE, STATS_TOO_LARGE);
+  failures += check_refused("more values than a size_t has bytes for are refused", observed_values, &too_many_values, TOLERANCE, STATS_TOO_LARGE);
   enum stats_status without_output = stats_monte_carlo_p_values(observed_values, &five_tests, TOLERANCE, NULL);
   failures += unit_test_report("stats_monte_carlo_p_values()", "no place for the p-values is refused", without_output == STATS_BAD_ARGUMENT);
   return failures;
@@ -175,7 +177,7 @@ static size_t check_size_behind_output(void) {
   double values[] = {UNTOUCHED, 1.0};
   const struct stats_simulations too_many_values = {.values = &values[1], .test_count = 1, .simulation_count = SIZE_MAX / 4};
   enum stats_status status = stats_monte_carlo_p_values(observed_values, &too_many_values, TOLERANCE, values);
-  return unit_test_report("stats_monte_carlo_p_values()", "too many values behind the output are refused", status == STATS_BAD_ARGUMENT && values[0] == UNTOUCHED);
+  return unit_test_report("stats_monte_carlo_p_values()", "too many values behind the output are refused", status == STATS_TOO_LARGE && values[0] == UNTOUCHED);
 }
 
 /**

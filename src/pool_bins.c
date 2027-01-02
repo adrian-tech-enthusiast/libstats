@@ -21,6 +21,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <allocator_overlap.h>
+#include <allocator_size.h>
 #include <num.h>
 #include "../include/stats.h"
 #include "counts.h"
@@ -112,6 +113,11 @@ static enum stats_status check_bins(double least_expected, const double *expecte
   if (expected == NULL || pools->pool_of_bin == NULL || pools->bin_count == 0) {
     return STATS_BAD_ARGUMENT;
   }
+
+  // The places are no larger than the counts.
+  if (!allocator_is_possible(pools->bin_count, sizeof(*expected))) {
+    return STATS_TOO_LARGE;
+  }
   const struct allocator_block blocks[] = {
     allocator_written_doubles(expected, pools->bin_count),
     allocator_written_items(pools->pool_of_bin, pools->bin_count, sizeof(*pools->pool_of_bin)),
@@ -160,7 +166,7 @@ static bool have_all_bins_a_pool(const struct stats_pools *pools) {
 }
 
 /**
- * Tell whether counts can be put together in the pools.
+ * Look at the pools, at counts for them, and at the place for the sums.
  *
  * @param const struct stats_pools *pools
  *   The pools, or NULL.
@@ -169,28 +175,34 @@ static bool have_all_bins_a_pool(const struct stats_pools *pools) {
  * @param const double *pooled
  *   The place for the sums.
  *
- * @return bool
- *   true when they can; otherwise false.
+ * @return enum stats_status
+ *   STATS_OK when the counts can be put together, or why they can't.
  */
-static bool can_pool_counts(const struct stats_pools *pools, const double *counts, const double *pooled) {
+static enum stats_status check_pools(const struct stats_pools *pools, const double *counts, const double *pooled) {
   if (pools == NULL || counts == NULL || pooled == NULL) {
-    return false;
+    return STATS_BAD_ARGUMENT;
+  }
+
+  // The places are no larger than the counts.
+  if (!allocator_is_possible(pools->bin_count, sizeof(*counts))) {
+    return STATS_TOO_LARGE;
   }
   if (pools->pool_of_bin == NULL || pools->pool_count == 0 || !have_all_bins_a_pool(pools)) {
-    return false;
+    return STATS_BAD_ARGUMENT;
   }
   const struct allocator_block blocks[] = {
     allocator_read_doubles(counts, pools->bin_count),
     allocator_read_items(pools->pool_of_bin, pools->bin_count, sizeof(*pools->pool_of_bin)),
     allocator_written_doubles(pooled, pools->pool_count),
   };
-  return allocator_are_apart(blocks, sizeof(blocks) / sizeof(blocks[0]));
+  return allocator_are_apart(blocks, sizeof(blocks) / sizeof(blocks[0])) ? STATS_OK : STATS_BAD_ARGUMENT;
 }
 
 /** {@inheritdoc} */
 enum stats_status stats_pool_counts(const struct stats_pools *pools, const double *counts, double *pooled_out) {
-  if (!can_pool_counts(pools, counts, pooled_out)) {
-    return STATS_BAD_ARGUMENT;
+  enum stats_status status = check_pools(pools, counts, pooled_out);
+  if (status != STATS_OK) {
+    return status;
   }
   num_clear(pooled_out, pools->pool_count);
   for (size_t bin = 0; bin < pools->bin_count; bin++) {

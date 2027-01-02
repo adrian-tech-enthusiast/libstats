@@ -22,6 +22,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <allocator_size.h>
 #include <num.h>
 #include "../include/stats.h"
 
@@ -115,9 +116,12 @@ enum stats_status stats_combinations(size_t item_count, size_t chosen_count, siz
  *
  * @return bool
  *   true when each number is above the one before it, and none is above the largest; otherwise
- *   false.
+ *   false, also for more numbers than an array can have.
  */
 static bool holds_combination(const size_t *combination, size_t chosen_count, size_t largest) {
+  if (!allocator_is_possible(chosen_count, sizeof(*combination))) {
+    return false;
+  }
   for (size_t i = 1; i < chosen_count; i++) {
     if (combination[i] <= combination[i - 1]) {
       return false;

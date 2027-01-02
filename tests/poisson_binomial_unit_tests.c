@@ -243,9 +243,9 @@ static size_t check_refusals(void) {
   failures += check_refused("a probability above 1 is refused", STATS_NO_PROBABILITY, above, 2, 2);
   failures += check_refused("a probability of NaN is refused", STATS_NO_PROBABILITY, no_number, 2, 2);
   failures += check_refused("events without the array are refused", STATS_BAD_ARGUMENT, NULL, 2, 2);
-  failures += check_refused("more events than a size_t has bytes for are refused", STATS_BAD_ARGUMENT, right, (SIZE_MAX / 8) + 2, 2);
-  failures += check_refused("more chances than a size_t has bytes for are refused", STATS_BAD_ARGUMENT, NULL, 0, (SIZE_MAX / 8) + 2);
-  failures += check_refused("the largest size_t as the number of chances is refused", STATS_BAD_ARGUMENT, right, 2, SIZE_MAX);
+  failures += check_refused("more events than a size_t has bytes for are refused", STATS_TOO_LARGE, right, (SIZE_MAX / 8) + 2, 2);
+  failures += check_refused("more chances than a size_t has bytes for are refused", STATS_TOO_LARGE, NULL, 0, (SIZE_MAX / 8) + 2);
+  failures += check_refused("the largest size_t as the number of chances is refused", STATS_TOO_LARGE, right, 2, SIZE_MAX);
   failures += check_refused("no place for a chance is refused", STATS_BAD_ARGUMENT, right, 2, 0);
   enum stats_status without_output = stats_poisson_binomial(right, 2, NULL, 2);
   failures += unit_test_report("stats_poisson_binomial()", "no place for the chances is refused", without_output == STATS_BAD_ARGUMENT);

@@ -136,7 +136,7 @@ enum stats_status stats_periodogram_create(size_t length, struct stats_periodogr
 }
 
 /**
- * Tell whether the sequence has each of the places.
+ * Look at the places of the events.
  *
  * @param const struct stats_periodogram *periodogram
  *   The periodogram, or NULL.
@@ -145,19 +145,22 @@ enum stats_status stats_periodogram_create(size_t length, struct stats_periodogr
  * @param size_t event_count
  *   How many there are.
  *
- * @return bool
- *   true when it has; false when it hasn't, and when a pointer is NULL.
+ * @return enum stats_status
+ *   STATS_OK when the sequence has each of them, or what is wrong.
  */
-static bool has_places(const struct stats_periodogram *periodogram, const size_t *places, size_t event_count) {
+static enum stats_status check_places(const struct stats_periodogram *periodogram, const size_t *places, size_t event_count) {
   if (periodogram == NULL || (places == NULL && event_count > 0)) {
-    return false;
+    return STATS_BAD_ARGUMENT;
+  }
+  if (!allocator_is_possible(event_count, sizeof(*places))) {
+    return STATS_TOO_LARGE;
   }
   for (size_t i = 0; i < event_count; i++) {
     if (places[i] >= periodogram->length) {
-      return false;
+      return STATS_BAD_ARGUMENT;
     }
   }
-  return true;
+  return STATS_OK;
 }
 
 /**
@@ -194,8 +197,9 @@ enum stats_status stats_periodogram_find_power(const struct stats_periodogram *p
     return STATS_BAD_ARGUMENT;
   }
   *power_out = (double)NAN;
-  if (!has_places(periodogram, places, event_count)) {
-    return STATS_BAD_ARGUMENT;
+  enum stats_status status = check_places(periodogram, places, event_count);
+  if (status != STATS_OK) {
+    return status;
   }
   if (frequency == 0 || frequency > periodogram->length / 2) {
     return STATS_BAD_ARGUMENT;
@@ -220,18 +224,23 @@ static bool equals_largest(double power, double largest) {
   return largest - power <= largest_distance;
 }
 
-/** {@inheritdoc} */
-enum stats_status stats_periodogram_find_strongest(const struct stats_periodogram *periodogram, const size_t *places, size_t event_count, struct stats_cycle *cycle_out) {
-  if (cycle_out == NULL) {
-    return STATS_BAD_ARGUMENT;
-  }
-  *cycle_out = (struct stats_cycle){.frequency = 0, .power = (double)NAN};
-  if (!has_places(periodogram, places, event_count)) {
-    return STATS_BAD_ARGUMENT;
-  }
+/**
+ * Go through all frequencies, and take the strongest one.
+ *
+ * @param const struct stats_periodogram *periodogram
+ *   The periodogram.
+ * @param const size_t *places
+ *   The places of the events, which the sequence has.
+ * @param size_t event_count
+ *   How many there are.
+ *
+ * @return struct stats_cycle
+ *   The largest power, and the smallest frequency that has it.
+ */
+static struct stats_cycle search_strongest(const struct stats_periodogram *periodogram, const size_t *places, size_t event_count) {
+  struct stats_cycle strongest = {.frequency = 0, .power = 0.0};
 
   // From the largest frequency down, so the last one that equals the largest power is the smallest.
-  struct stats_cycle strongest = {.frequency = 0, .power = 0.0};
   for (size_t frequency = periodogram->length / 2; frequency > 0; frequency--) {
     double power = calculate_power(periodogram, frequency, places, event_count);
     strongest.power = fmax(strongest.power, power);
@@ -239,6 +248,21 @@ enum stats_status stats_periodogram_find_strongest(const struct stats_periodogra
       strongest.frequency = frequency;
     }
   }
+  return strongest;
+}
+
+/** {@inheritdoc} */
+enum stats_status stats_periodogram_find_strongest(const struct stats_periodogram *periodogram, const size_t *places, size_t event_count, struct stats_cycle *cycle_out) {
+  if (cycle_out == NULL) {
+    return STATS_BAD_ARGUMENT;
+  }
+  struct stats_cycle strongest = {.frequency = 0, .power = (double)NAN};
+  enum stats_status status = check_places(periodogram, places, event_count);
+  if (status == STATS_OK) {
+    strongest = search_strongest(periodogram, places, event_count);
+  }
+
+  // It is written last, because the frequency may be one of the places.
   *cycle_out = strongest;
-  return STATS_OK;
+  return status;
 }

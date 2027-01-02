@@ -293,7 +293,7 @@ static size_t check_too_many_bins(void) {
   struct stats_pools pools = {.pool_of_bin = pool_of_bin, .bin_count = SIZE_MAX / 8 + 2};
   enum stats_status status = stats_pool_bins(5.0, expected, &pools);
   bool is_untouched = (expected[0] == 6.0 && pool_of_bin[0] == 9);
-  return unit_test_report("stats_pool_bins()", "more bins than a size_t has bytes for are refused", status == STATS_BAD_ARGUMENT && is_untouched);
+  return unit_test_report("stats_pool_bins()", "more bins than a size_t has bytes for are refused", status == STATS_TOO_LARGE && is_untouched);
 }
 
 /**

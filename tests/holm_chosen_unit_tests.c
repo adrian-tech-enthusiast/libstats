@@ -460,7 +460,7 @@ static size_t check_too_many_tests(void) {
   enum stats_status status = stats_holm_adjust_chosen(p_values, is_chosen, adjusted, order, SIZE_MAX / 8 + 2);
   bool is_untouched = (adjusted[0] == UNTOUCHED && adjusted[1] == UNTOUCHED);
   bool is_order_untouched = (order[0] == 7 && order[1] == 7);
-  return unit_test_report("stats_holm_adjust_chosen()", "more tests than a size_t has bytes for are refused", status == STATS_BAD_ARGUMENT && is_untouched && is_order_untouched);
+  return unit_test_report("stats_holm_adjust_chosen()", "more tests than a size_t has bytes for are refused", status == STATS_TOO_LARGE && is_untouched && is_order_untouched);
 }
 
 /** {@inheritdoc} */
