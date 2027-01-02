@@ -21,10 +21,11 @@
  * it slow.
  */
 
-#include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <allocator_overlap.h>
+#include <allocator_size.h>
+#include <num.h>
 #include "../include/stats.h"
 #include "order.h"
 
@@ -99,26 +100,6 @@ void stats_internal_sort_places(const double *values, enum order_direction direc
 }
 
 /**
- * Tell whether one of the values is NaN, which has no place in an order.
- *
- * @param const double *values
- *   The values.
- * @param size_t count
- *   The number of values.
- *
- * @return bool
- *   true when there is one; otherwise false.
- */
-static bool has_nan(const double *values, size_t count) {
-  for (size_t i = 0; i < count; i++) {
-    if (isnan(values[i])) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/**
  * Tell whether the values have an order, and whether it can be written.
  *
  * @param const double *values
@@ -135,6 +116,11 @@ static enum stats_status check_arrays(const double *values, const size_t *order,
   if (values == NULL || order == NULL) {
     return STATS_BAD_ARGUMENT;
   }
+
+  // The places are no larger than the values.
+  if (!allocator_is_possible(count, sizeof(*values))) {
+    return STATS_TOO_LARGE;
+  }
   const struct allocator_block blocks[] = {
     allocator_read_doubles(values, count),
     allocator_written_items(order, count, sizeof(*order)),
@@ -142,7 +128,7 @@ static enum stats_status check_arrays(const double *values, const size_t *order,
   if (!allocator_are_apart(blocks, sizeof(blocks) / sizeof(blocks[0]))) {
     return STATS_BAD_ARGUMENT;
   }
-  return has_nan(values, count) ? STATS_NOT_FINITE : STATS_OK;
+  return num_has_nan(values, count) ? STATS_NOT_FINITE : STATS_OK;
 }
 
 /**

@@ -114,8 +114,9 @@ void stats_periodogram_destroy(struct stats_periodogram **periodogram);
  *   Receives the power, from 0 up.
  *
  * @return enum stats_status
- *   STATS_OK, or STATS_BAD_ARGUMENT, and the power is NaN then: for a NULL pointer, for a frequency
- *   outside its range, and for a place that the sequence doesn't have.
+ *   STATS_OK, or why there is no power; it is NaN then. STATS_BAD_ARGUMENT for a NULL pointer, for
+ *   a frequency outside its range, and for a place that the sequence doesn't have. STATS_TOO_LARGE
+ *   for more events than an array can have, such as a number that went below 0.
  */
 enum stats_status stats_periodogram_find_power(const struct stats_periodogram *periodogram, size_t frequency, const size_t *places, size_t event_count, double *power_out);
 
@@ -133,11 +134,12 @@ enum stats_status stats_periodogram_find_power(const struct stats_periodogram *p
  * @param struct stats_cycle *cycle_out
  *   Receives the largest power, and the smallest frequency that has it. Two powers are equal here
  *   when they differ by no more than 1e-9 * max(1, largest power): a rhythm gives its frequency and
- *   each multiple of it the same power, apart from the rounding.
+ *   each multiple of it the same power, apart from the rounding. It is written last, so the
+ *   frequency may stand where a place did.
  *
  * @return enum stats_status
- *   STATS_OK, or STATS_BAD_ARGUMENT, and the frequency is 0 and its power NaN then: for a NULL
- *   pointer, and for a place that the sequence doesn't have.
+ *   STATS_OK, or why there is none: what stats_periodogram_find_power() refuses. The frequency is 0
+ *   then, and its power NaN.
  */
 enum stats_status stats_periodogram_find_strongest(const struct stats_periodogram *periodogram, const size_t *places, size_t event_count, struct stats_cycle *cycle_out);
 

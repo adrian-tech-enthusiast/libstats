@@ -18,10 +18,9 @@
  * @brief Give the chances of how many events come, when each one has a probability of its own.
  */
 
-#include <stdbool.h>
 #include <stddef.h>
-#include <stdint.h>
 #include <allocator_overlap.h>
+#include <allocator_size.h>
 #include <num.h>
 #include "../include/stats.h"
 
@@ -47,8 +46,8 @@ static void add_event(double probability, double *chances, size_t largest_event_
 }
 
 /**
- * Tell whether every array that has something to read or to write is there, and whether the chances
- * can be written without a change of the probabilities.
+ * Look at the two arrays: whether each one that has something to read or to write is there, and
+ * whether the chances can be written without a change of the probabilities.
  *
  * @param const double *probabilities
  *   The probabilities.
@@ -59,27 +58,28 @@ static void add_event(double probability, double *chances, size_t largest_event_
  * @param size_t chance_count
  *   How many there are.
  *
- * @return bool
- *   true when both are so; otherwise false.
+ * @return enum stats_status
+ *   STATS_OK when all of it is so, or why it isn't.
  */
-static bool are_arrays_right(const double *probabilities, size_t event_count, const double *chances, size_t chance_count) {
+static enum stats_status check_arrays(const double *probabilities, size_t event_count, const double *chances, size_t chance_count) {
   if (probabilities == NULL && event_count > 0) {
-    return false;
+    return STATS_BAD_ARGUMENT;
   }
   if (chances == NULL || chance_count == 0) {
-    return false;
+    return STATS_BAD_ARGUMENT;
+  }
+  if (!allocator_is_possible(event_count, sizeof(*probabilities)) || !allocator_is_possible(chance_count, sizeof(*chances))) {
+    return STATS_TOO_LARGE;
   }
   const struct allocator_block blocks[] = {allocator_read_doubles(probabilities, event_count), allocator_written_doubles(chances, chance_count)};
-
-  // Without an event, there is no other array that a list of too many chances could share a byte
-  // with.
-  return blocks[1].size != SIZE_MAX && allocator_are_apart(blocks, sizeof(blocks) / sizeof(blocks[0]));
+  return allocator_are_apart(blocks, sizeof(blocks) / sizeof(blocks[0])) ? STATS_OK : STATS_BAD_ARGUMENT;
 }
 
 /** {@inheritdoc} */
 enum stats_status stats_poisson_binomial(const double *probabilities, size_t event_count, double *chances_out, size_t chance_count) {
-  if (!are_arrays_right(probabilities, event_count, chances_out, chance_count)) {
-    return STATS_BAD_ARGUMENT;
+  enum stats_status status = check_arrays(probabilities, event_count, chances_out, chance_count);
+  if (status != STATS_OK) {
+    return status;
   }
   if (!num_are_probabilities(probabilities, event_count)) {
     return STATS_NO_PROBABILITY;

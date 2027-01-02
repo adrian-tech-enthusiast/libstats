@@ -49,8 +49,8 @@ enum stats_status {
   STATS_NOT_FINITE = 3,
 
   /**
-   * A whole number doesn't fit in a size_t, a count is above PTRDIFF_MAX, or the counts of all bins
-   * together are too large.
+   * A whole number doesn't fit in a size_t. A count is above PTRDIFF_MAX, or larger than any array,
+   * as one is that went below 0. Or the counts of all bins together are too large.
    */
   STATS_TOO_LARGE = 4,
 

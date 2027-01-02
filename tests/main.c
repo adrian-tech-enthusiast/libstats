@@ -26,6 +26,7 @@
 #include "combinations_unit_tests.h"
 #include "holm_chosen_unit_tests.h"
 #include "holm_unit_tests.h"
+#include "impossible_counts_unit_tests.h"
 #include "next_combination_unit_tests.h"
 #include "order_unit_tests.h"
 #include "p_value_unit_tests.h"
@@ -35,6 +36,7 @@
 #include "poisson_binomial_unit_tests.h"
 #include "pool_bins_unit_tests.h"
 #include "pool_counts_unit_tests.h"
+#include "shared_places_unit_tests.h"
 #include "silence_unit_tests.h"
 #include "spread_unit_tests.h"
 #include "status_unit_tests.h"
@@ -66,6 +68,8 @@ int main(void) {
     {"stats_monte_carlo_p_value()", run_p_value_unit_tests, NULL},
     {"stats_monte_carlo_p_values()", run_p_values_unit_tests, NULL},
     {"the periodogram", run_periodogram_unit_tests, NULL},
+    {"counts that no array can have", run_impossible_counts_unit_tests, NULL},
+    {"a result in the place of a number that is read", run_shared_places_unit_tests, NULL},
     {"the sentences for the statuses", run_status_unit_tests, NULL},
     {"what the functions print", run_silence_unit_tests, NULL},
   };

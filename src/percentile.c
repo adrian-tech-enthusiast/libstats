@@ -26,6 +26,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <allocator_size.h>
 #include <num.h>
 #include "../include/stats.h"
 
@@ -244,6 +245,37 @@ static double find_value_of_rank(const double *values, size_t count, size_t rank
   return value_at_place(lowest);
 }
 
+/**
+ * Find a percentile of values that are all finite.
+ *
+ * @param uint64_t thousandths
+ *   The percentile in thousandths, or 0 when it can't be one.
+ * @param const double *values
+ *   The values, or NULL.
+ * @param size_t count
+ *   The number of values.
+ * @param double *percentile_out
+ *   Receives the value, on success only.
+ *
+ * @return enum stats_status
+ *   STATS_OK, or why there is no percentile.
+ */
+static enum stats_status find_percentile(uint64_t thousandths, const double *values, size_t count, double *percentile_out) {
+  if (values == NULL || count == 0 || thousandths == 0) {
+    return STATS_BAD_ARGUMENT;
+  }
+  if (!allocator_is_possible(count, sizeof(*values))) {
+    return STATS_TOO_LARGE;
+  }
+  struct place_range range = find_place_range(values, count);
+  if (!is_range_finite(range)) {
+    return STATS_NOT_FINITE;
+  }
+  size_t rank = percentile_rank(count, thousandths);
+  *percentile_out = find_value_of_rank(values, count, rank, range);
+  return STATS_OK;
+}
+
 /** {@inheritdoc} */
 enum stats_status stats_percentile(double percent, const double *values, size_t count, double *percentile_out) {
   if (percentile_out == NULL) {
@@ -251,15 +283,7 @@ enum stats_status stats_percentile(double percent, const double *values, size_t 
   }
   uint64_t thousandths = percent_in_thousandths(percent);
   double percentile = (double)NAN;
-  enum stats_status status = STATS_BAD_ARGUMENT;
-  if (values != NULL && count > 0 && thousandths > 0) {
-    struct place_range range = find_place_range(values, count);
-    status = is_range_finite(range) ? STATS_OK : STATS_NOT_FINITE;
-    if (status == STATS_OK) {
-      size_t rank = percentile_rank(count, thousandths);
-      percentile = find_value_of_rank(values, count, rank, range);
-    }
-  }
+  enum stats_status status = find_percentile(thousandths, values, count, &percentile);
 
   // It is written last, because it may be a place in the array.
   *percentile_out = percentile;
