@@ -82,14 +82,14 @@ You need a C11 compiler, such as `gcc` or `clang`. This library comes first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.2.2](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.2.2) or later | gives the memory of a periodogram, and tells whether results would be written over what they are made from |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.3.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.3.0) or later | gives the memory of a periodogram, and tells whether results would be written over what they are made from |
 
 The build also needs this one, which is only headers. `.github/build.sh` fetches it. A program needs
 it too when it includes `stats_spread.h`, and not for the other headers:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.2.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.2.0) or later | answers small questions about numbers |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.2.1](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.2.1) or later | answers small questions about numbers |
 
 Only a periodogram needs memory.
 
@@ -100,12 +100,12 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libstats/releases). These commands install
-version 3.1.0:
+version 3.1.1:
 
 1. Download the library and its four headers:
 
    ```bash
-   VERSION=v3.1.0
+   VERSION=v3.1.1
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libstats/releases/download/$VERSION/libstats.so.3 -o /usr/local/lib/libstats.so.3
    sudo ln -sf libstats.so.3 /usr/local/lib/libstats.so
    for header in stats stats_status_codes stats_periodogram stats_spread; do
