@@ -47,7 +47,8 @@ published papers, such as [Holm's of 1979](https://www.jstor.org/stable/4615733)
 - **A reason for each refusal:** a function that refuses a call says why, and there is a sentence
   for each reason.
 - **No allocation and no state:** every function only calculates, with `double`, or exactly with
-  whole numbers. Only the periodogram needs memory.
+  whole numbers. So several threads can use them at the same time. Only the periodogram needs
+  memory, and there each thread needs an object of its own.
 
 ## Standards and papers
 
